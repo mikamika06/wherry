@@ -509,6 +509,7 @@ impl WherryApp {
                     ui.label("Timestamps:");
                     ui.checkbox(&mut s.preserve_timestamps, "Preserve modification times of transferred files");
                     ui.end_row();
+                    crate::speedlimit::settings_rows(ui, s);
                 });
                 outcome = buttons(ui, "OK", Some("Cancel"));
             }

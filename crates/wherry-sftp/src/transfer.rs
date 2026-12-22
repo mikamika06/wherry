@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 use futures_util::stream::FuturesOrdered;
 use futures_util::{FutureExt, StreamExt};
@@ -9,6 +10,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use wherry_core::{Error, ProgressFn, Result};
 
 use crate::errors;
+
+const SLOW_SOURCE: Duration = Duration::from_millis(100);
 
 pub struct ReadPlan {
     pub chunk: u32,
@@ -119,7 +122,8 @@ pub struct WritePlan {
     pub depth: usize,
 }
 
-async fn read_full(source: &mut (dyn AsyncRead + Send + Unpin), buf: &mut [u8]) -> Result<usize> {
+async fn read_chunk(source: &mut (dyn AsyncRead + Send + Unpin), buf: &mut [u8]) -> Result<usize> {
+    let started = Instant::now();
     let mut filled = 0;
     while filled < buf.len() {
         let n = source.read(&mut buf[filled..]).await?;
@@ -127,6 +131,9 @@ async fn read_full(source: &mut (dyn AsyncRead + Send + Unpin), buf: &mut [u8]) 
             break;
         }
         filled += n;
+        if started.elapsed() >= SLOW_SOURCE {
+            break;
+        }
     }
     Ok(filled)
 }
@@ -151,7 +158,7 @@ pub async fn upload(
     let mut off = offset;
     let mut total = 0u64;
     loop {
-        let n = read_full(source, &mut buf).await?;
+        let n = read_chunk(source, &mut buf).await?;
         if n == 0 {
             break;
         }
@@ -164,8 +171,13 @@ pub async fn upload(
             total += len;
             progress(len);
         }
-        if n < chunk {
-            break;
+        while let Some((len, w)) = pending.front_mut() {
+            let Some(res) = w.now_or_never() else { break };
+            let len = *len;
+            pending.pop_front();
+            ack(res, path)?;
+            total += len;
+            progress(len);
         }
     }
     while let Some((len, w)) = pending.pop_front() {

@@ -59,6 +59,8 @@ pub struct EngineConfig {
     pub default_conflict: ConflictAction,
     pub preserve_mtime: bool,
     pub transfer_log: Option<PathBuf>,
+    pub download_limit: u64,
+    pub upload_limit: u64,
 }
 
 impl Default for EngineConfig {
@@ -71,6 +73,8 @@ impl Default for EngineConfig {
             default_conflict: ConflictAction::Ask,
             preserve_mtime: true,
             transfer_log: None,
+            download_limit: 0,
+            upload_limit: 0,
         }
     }
 }

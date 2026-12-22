@@ -16,6 +16,7 @@ methods are on `Engine` in `src/engine.rs`.
 | `pool.rs` | Connection pool per site, the `Conn` guard, the directory cache (`ensure_dir`) |
 | `conflict.rs` | The decision table for the conflict actions and the `name (n).ext` rule |
 | `speed.rs` | The 100 ms ticker: speed samples, idle-connection reaping, progress notifications |
+| `limit.rs` | Speed limits: the shared `Limiter` per direction and the `Throttled` reader and writer around each transfer |
 | `tlog.rs` | The transfer log file (tab-separated) and the ISO time format |
 
 ## 2. Concurrency model
@@ -176,7 +177,11 @@ through the browse connection between queue runs are seen.
 ## 8. Speed, ETA, notifications, snapshots
 
 - Progress is counted with atomics: each running job has an `AtomicU64` with its absolute byte position and the
-  engine has a global byte counter; the backend's progress callback only does two relaxed `fetch_add`s.
+  engine has a global byte counter. Uploads count in the backend's progress callback (bytes the server took);
+  downloads count in the engine's writer around the local file (bytes written), and the backend's callback is a
+  no-op for them. Both only do relaxed `fetch_add`s. Downloads count at the file because every backend writes
+  before it reports, and the writer sees each throttled piece: an SFTP reply or an FTP read is up to 256 KiB,
+  which at a low limit would move the progress in jumps of several seconds.
 - A ticker task wakes every 100 ms while anything is active (it sleeps on a `Notify` otherwise and exits when
   the engine is dropped). It samples every running job and the global counter into deques and computes speed
   over the last ~2 s (from the newest sample that is at least 2 s old). If any byte count or speed changed, it
@@ -215,15 +220,51 @@ through the browse connection between queue runs are seen.
   `size`, or the hash label such as `SHA-256`). Tabs and newlines inside fields are replaced by spaces. Directory
   jobs are not written. The file is opened in append mode and its parent directories are created.
 
-## 10. API additions (all additive)
+## 10. Speed limits
+
+- `EngineConfig::download_limit` and `upload_limit` are bytes per second, 0 = no limit. Each direction has one
+  `Limiter` owned by the engine and shared by every worker and every connection, so the limit is for the whole
+  engine, as in FileZilla, not per transfer. `set_config` changes them at once; running jobs are not touched.
+- Where: the worker wraps the local file in `Throttled`, the writer of a download and the reader of an upload. The
+  backend reads from or writes into that wrapper, so all protocols are limited in one place and the network follows
+  through flow control: SFTP issues its next read requests only after a reply was written, FTP and HTTP stop reading
+  their sockets. The browse connection (listings) is not limited.
+- The limiter is a virtual clock (GCRA): every grant of n bytes moves the clock by n / rate; a grant may be used once
+  the clock is at most 100 ms ahead of now. So the rate holds over any interval, the largest burst is 100 ms worth
+  of bytes (after an idle pause), and idle time does not pile up credit. Grants are 1/20 s of bytes (1 KiB to
+  256 KiB), taken in the order they were asked for, so parallel jobs with the same buffer sizes share the limit
+  evenly and progress moves about 20 times per second even at a few KiB/s. A grant that waits sleeps on a tokio
+  timer until its time; there is no polling loop.
+- A new limit resets the clock and bumps a generation number. A waiting grant wakes at least every 250 ms, sees
+  the new generation, drops its old reservation and asks again under the new limit, so raising a limit from
+  1 KiB/s or turning it off takes effect within a quarter of a second, and lowering it takes effect on the next
+  grant.
+- With no limit the wrapper costs one relaxed atomic load per read or write and passes buffers whole.
+- Known effects: SFTP keeps up to 8 MiB of read requests in flight, so at the start of a limited download, and
+  when a limit is lowered, the network briefly runs ahead of the file by up to that much; the file and the queue
+  follow the limit. S3 signs each request body, so it reads a whole part (8 MiB, or the whole file below 16 MiB)
+  before sending it: under an upload limit the part is read at the limit and then sent at full speed, and the
+  queue moves part by part.
+
+Tests: `limit.rs` unit tests run on tokio's paused clock, so the timing checks are exact (a 5 MiB write at
+1 MiB/s takes 4.9 s, two streams finish within 0.2 s of each other, a 256 KiB write at 64 KiB/s reports progress
+at least every 50 ms, unlimited writes go through in one piece, raising and lowering mid-stream).
+`tests/limits.rs` runs the engine in real time with the fault backend: two parallel downloads and two parallel
+uploads of 1.25 MiB under 1 MiB/s must take between 2.35 s and 2.9 s + 0.3 s with both jobs finishing in the
+last 15 % and the queue speed within 12 % of 1 MiB/s; raising the limit mid-download; lowering an upload to
+256 KiB/s (measured rate within 20 %) and lifting it; an upload limit does not slow a download; progress at
+8 KiB/s still moves every half second.
+
+## 11. API additions (all additive)
 
 - `QueueSnapshot`: `queued_count`, `failed_count`, `successful_count`, `running_count`.
 - `Engine`: `snapshot_shared() -> Arc<QueueSnapshot>`, `set_snapshot_limit(usize)`, `config() -> EngineConfig`,
-  `set_config(EngineConfig)` (for the settings dialog: parallel, checksums, default action, timestamps, log),
+  `set_config(EngineConfig)` (for the settings dialog: parallel, checksums, default action, timestamps, log,
+  speed limits),
   `set_idle_timeout(Duration)`, `open_connections() -> usize`.
 - Behaviour change visible to the GUI: the three lists are bounded to 1000 entries by default (section 8).
 
-## 11. Tests and measurements
+## 12. Tests and measurements
 
 Tests are in `tests/engine.rs` with helpers in `tests/common/mod.rs`: a `TestConnector` returns a `FaultBackend`
 that wraps `wherry_core::local::LocalBackend` rooted in a temp dir. The wrapper can fail the next transfer after

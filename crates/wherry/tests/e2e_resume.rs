@@ -92,6 +92,8 @@ fn engine(ctx: ConnectCtx) -> Engine {
         default_conflict: ConflictAction::Overwrite,
         preserve_mtime: true,
         transfer_log: None,
+        download_limit: 0,
+        upload_limit: 0,
     };
     let e = Engine::new(tokio::runtime::Handle::current(), Arc::new(ProtocolConnector), ctx, config);
     e.set_snapshot_limit(usize::MAX);

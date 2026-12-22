@@ -326,6 +326,8 @@ pub fn config() -> EngineConfig {
         default_conflict: ConflictAction::Overwrite,
         preserve_mtime: true,
         transfer_log: None,
+        download_limit: 0,
+        upload_limit: 0,
     }
 }
 

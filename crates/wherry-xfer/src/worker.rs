@@ -9,6 +9,7 @@ use wherry_core::{Caps, Error, LogLevel, Result, Site, hash, path};
 use crate::api::*;
 use crate::conflict::{self, Decision};
 use crate::engine::Inner;
+use crate::limit::Throttled;
 use crate::pool::{self, Conn};
 use crate::scan;
 use crate::state::Live;
@@ -669,12 +670,12 @@ async fn transfer(inner: &Arc<Inner>, plan: &Plan, conn: &mut Conn, offset: u64,
             } else {
                 tokio::fs::File::create(local).await.map_err(|e| io_err(e, local))?
             };
-            let mut w = BufWriter::with_capacity(BUF, file);
-            let r = conn.backend().download(&plan.remote, offset, &mut w, &mut cb).await;
+            let mut w = Throttled::metered(BufWriter::with_capacity(BUF, file), inner.download_limit.clone(), cb);
+            let r = conn.backend().download(&plan.remote, offset, &mut w, &mut |_| {}).await;
             let flushed = w.flush().await;
             let n = r?;
             flushed.map_err(|e| io_err(e, local))?;
-            let mut f = w.into_inner();
+            let mut f = w.into_inner().into_inner();
             f.flush().await.map_err(|e| io_err(e, local))?;
             drop(f);
             Ok(n)
@@ -685,7 +686,8 @@ async fn transfer(inner: &Arc<Inner>, plan: &Plan, conn: &mut Conn, offset: u64,
             if offset > 0 {
                 f.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| io_err(e, local))?;
             }
-            let mut r = BufReader::with_capacity(BUF, f).take(total.saturating_sub(offset));
+            let r = BufReader::with_capacity(BUF, f).take(total.saturating_sub(offset));
+            let mut r = Throttled::new(r, inner.upload_limit.clone());
             conn.backend().upload(&plan.remote, offset, total, &mut r, &mut cb).await
         }
     }
