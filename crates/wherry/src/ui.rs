@@ -6,6 +6,7 @@ use eframe::egui::{
 use wherry_core::Protocol;
 
 use crate::app::{ConnState, DragPayload, Focus, WherryApp};
+use crate::compare::{CompareMode, Mark};
 use crate::dialogs::Dialog;
 use crate::icons::{self, Icon};
 use crate::model::{DirRef, PathKey, Side, resolve_drop};
@@ -27,6 +28,8 @@ impl eframe::App for WherryApp {
             ctx.request_repaint();
         }
         self.drop_zones.clear();
+        self.guard_close(&ctx);
+        self.update_comparison();
         self.update_title(&ctx);
         self.menu_bar(ui);
         self.toolbar(ui);
@@ -56,6 +59,11 @@ impl eframe::App for WherryApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(ui.visuals().panel_fill).inner_margin(Margin::symmetric(4, 2)))
             .show(ui, |ui| {
+                if self.tabs.count() > 1 {
+                    egui::Panel::top("tab_strip")
+                        .frame(Frame::NONE.inner_margin(Margin { left: 0, right: 0, top: 0, bottom: 3 }))
+                        .show(ui, |ui| self.tab_strip(ui));
+                }
                 let w = ui.available_width();
                 let panel = self.splits.sides.panel(egui::Panel::left("local_side"), w, 240.0, w - 240.0);
                 let r = panel
@@ -69,6 +77,7 @@ impl eframe::App for WherryApp {
         self.finish_drag(&ctx);
         self.os_drops(&ctx);
         self.site_manager_ui(&ctx);
+        self.edits_window(&ctx);
         self.show_dialogs(&ctx);
         self.global_keys(&ctx);
     }
@@ -102,10 +111,20 @@ impl WherryApp {
             .show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("File", |ui| {
-                        if ui.button("Site Manager...").clicked() {
+                        if ui.add(egui::Button::new("Site Manager...").shortcut_text(sc(ui, SC_SITES))).clicked() {
                             self.site_manager.open = true;
                             ui.close();
                         }
+                        ui.separator();
+                        if ui.add(egui::Button::new("New tab").shortcut_text(sc(ui, SC_NEW_TAB))).clicked() {
+                            self.new_tab();
+                            ui.close();
+                        }
+                        if ui.add(egui::Button::new("Close tab").shortcut_text(sc(ui, SC_CLOSE_TAB))).clicked() {
+                            self.close_tab(self.tabs.active);
+                            ui.close();
+                        }
+                        ui.separator();
                         if ui.button("Import FileZilla sites...").clicked() {
                             let path = crate::sites::filezilla_default_paths()
                                 .first()
@@ -115,7 +134,7 @@ impl WherryApp {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.button("Exit").clicked() {
+                        if ui.add(egui::Button::new("Exit").shortcut_text(sc(ui, SC_QUIT))).clicked() {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             ui.close();
                         }
@@ -123,6 +142,12 @@ impl WherryApp {
                     ui.menu_button("Edit", |ui| {
                         if ui.button("Settings...").clicked() {
                             self.dialogs.push_back(Dialog::Settings(Box::new(self.settings.clone())));
+                            ui.close();
+                        }
+                        let n = self.edits.files.len();
+                        let label = if n == 0 { "Files being edited...".to_string() } else { format!("Files being edited ({n})...") };
+                        if ui.button(label).clicked() {
+                            self.edits.window_open = true;
                             ui.close();
                         }
                     });
@@ -136,9 +161,50 @@ impl WherryApp {
                             self.save_settings();
                         }
                         ui.separator();
-                        if ui.button("Refresh").clicked() {
+                        if ui.add(egui::Button::new("Refresh").shortcut_text(sc(ui, SC_REFRESH))).clicked() {
                             self.refresh_local();
                             self.refresh_remote();
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui
+                            .add(
+                                egui::Button::selectable(self.comparing, "Directory comparison")
+                                    .shortcut_text(sc(ui, SC_COMPARE)),
+                            )
+                            .clicked()
+                        {
+                            self.toggle_compare();
+                            ui.close();
+                        }
+                        ui.menu_button("Comparison mode", |ui| {
+                            let mut c = false;
+                            c |= ui
+                                .radio_value(&mut self.settings.compare_mode, CompareMode::Size, "Compare file size")
+                                .changed();
+                            c |= ui
+                                .radio_value(
+                                    &mut self.settings.compare_mode,
+                                    CompareMode::Modified,
+                                    "Compare modification time",
+                                )
+                                .changed();
+                            ui.separator();
+                            c |= ui.checkbox(&mut self.settings.compare_hide_identical, "Hide identical files").changed();
+                            if c {
+                                self.save_settings();
+                            }
+                        });
+                        let can_sync = self.sync.is_some() || self.sync_available();
+                        if ui
+                            .add_enabled(
+                                can_sync,
+                                egui::Button::selectable(self.sync.is_some(), "Synchronized browsing")
+                                    .shortcut_text(sc(ui, SC_SYNC)),
+                            )
+                            .clicked()
+                        {
+                            self.toggle_sync();
                             ui.close();
                         }
                     });
@@ -157,12 +223,18 @@ impl WherryApp {
                     });
                     ui.menu_button("Server", |ui| {
                         let has_site = self.conn.site.is_some() || !self.settings.history.is_empty();
-                        if ui.add_enabled(has_site, egui::Button::new("Reconnect")).clicked() {
+                        if ui
+                            .add_enabled(has_site, egui::Button::new("Reconnect").shortcut_text(sc(ui, SC_RECONNECT)))
+                            .clicked()
+                        {
                             self.reconnect();
                             ui.close();
                         }
                         if ui
-                            .add_enabled(self.conn.state != ConnState::Disconnected, egui::Button::new("Disconnect"))
+                            .add_enabled(
+                                self.conn.state != ConnState::Disconnected,
+                                egui::Button::new("Disconnect").shortcut_text(sc(ui, SC_DISCONNECT)),
+                            )
                             .clicked()
                         {
                             self.disconnect();
@@ -236,7 +308,7 @@ impl WherryApp {
                     });
                     if let Some(s) = connect_to {
                         let s = self.store.with_secret(&s);
-                        self.connect(s);
+                        self.connect_in_free_tab(s);
                     }
                     ui.add_space(6.0);
                     if icons::tool_button(ui, Icon::Refresh, "Refresh the file and folder lists (F5)", true, false)
@@ -285,6 +357,16 @@ impl WherryApp {
                     }
                     if toggled {
                         self.save_settings();
+                    }
+                    ui.add_space(6.0);
+                    let tip = format!("Toggle directory comparison ({})", sc(ui, SC_COMPARE));
+                    if icons::tool_button(ui, Icon::Compare, &tip, true, self.comparing).clicked() {
+                        self.toggle_compare();
+                    }
+                    let can_sync = self.sync.is_some() || self.sync_available();
+                    let tip = format!("Toggle synchronized browsing ({})", sc(ui, SC_SYNC));
+                    if icons::tool_button(ui, Icon::SyncBrowse, &tip, can_sync, self.sync.is_some()).clicked() {
+                        self.toggle_sync();
                     }
                     ui.add_space(6.0);
                     let paused = self.engine.is_paused();
@@ -465,6 +547,27 @@ impl WherryApp {
                     let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
                     ui.painter().circle_filled(r.center(), 4.5, dot);
                     ui.label(text);
+                    if let Some(c) = self.comparison.as_ref().filter(|_| self.comparing) {
+                        ui.separator();
+                        let (lonely, newer, differs) = c.counts();
+                        let newer_label = if self.settings.compare_mode == CompareMode::Modified { "newer" } else { "" };
+                        for (mark, n, label) in [
+                            (Mark::Lonely, lonely, "only on one side"),
+                            (Mark::Newer, newer, newer_label),
+                            (Mark::Differs, differs, "different"),
+                        ] {
+                            if label.is_empty() {
+                                continue;
+                            }
+                            let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
+                            ui.painter().rect_filled(r.shrink(0.5), CornerRadius::same(2), theme::compare_swatch(mark));
+                            ui.label(format!("{n} {label}"));
+                        }
+                    }
+                    if let Some(s) = self.sync_label() {
+                        ui.separator();
+                        ui.add(egui::Label::new(s).truncate());
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let s = &self.snapshot;
                         let remaining = s.total_bytes.saturating_sub(s.done_bytes);
@@ -498,7 +601,7 @@ impl WherryApp {
                             path_bar(ui, &mut self.local.path_text, &self.local.history, side, self.local.cwd.as_ref());
                         if let Some(p) = nav {
                             if p.is_dir() {
-                                self.local_navigate(p);
+                                self.user_nav_local(p);
                             } else {
                                 self.error("Local site", format!("{} is not a directory.", p.display()));
                             }
@@ -518,7 +621,7 @@ impl WherryApp {
                             })
                             .inner;
                         if let Some(p) = nav {
-                            self.remote_navigate(p);
+                            self.user_nav_remote(p);
                         }
                     }
                 }
@@ -753,7 +856,7 @@ impl WherryApp {
     fn site_manager_ui(&mut self, ctx: &egui::Context) {
         if let Some(SiteManagerAction::Connect(site)) = self.site_manager.show(ctx, &mut self.store) {
             self.site_manager.open = false;
-            self.connect(site);
+            self.connect_in_free_tab(site);
         }
     }
 
@@ -762,12 +865,49 @@ impl WherryApp {
             return;
         }
         let (f5, site, quit) = ctx.input_mut(|i| {
+            (i.key_pressed(Key::F5), i.consume_shortcut(&SC_SITES), i.consume_shortcut(&SC_QUIT))
+        });
+        let (new_tab, close_tab, compare, sync, reconnect, disconnect) = ctx.input_mut(|i| {
             (
-                i.key_pressed(Key::F5),
-                i.consume_key(egui::Modifiers::COMMAND, Key::S),
-                i.consume_key(egui::Modifiers::COMMAND, Key::Q),
+                i.consume_shortcut(&SC_NEW_TAB),
+                i.consume_shortcut(&SC_CLOSE_TAB),
+                i.consume_shortcut(&SC_COMPARE),
+                i.consume_shortcut(&SC_SYNC),
+                i.consume_shortcut(&SC_RECONNECT),
+                i.consume_shortcut(&SC_DISCONNECT),
             )
         });
+        let (prev_tab, next_tab) = ctx.input_mut(|i| {
+            let prev = i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                Key::Tab,
+            ));
+            (prev, i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Tab)))
+        });
+        if new_tab {
+            self.new_tab();
+        }
+        if close_tab {
+            self.close_tab(self.tabs.active);
+        }
+        if next_tab {
+            self.cycle_tab(1);
+        }
+        if prev_tab {
+            self.cycle_tab(-1);
+        }
+        if compare {
+            self.toggle_compare();
+        }
+        if sync && (self.sync.is_some() || self.sync_available()) {
+            self.toggle_sync();
+        }
+        if reconnect {
+            self.reconnect();
+        }
+        if disconnect {
+            self.disconnect();
+        }
         if f5 {
             self.refresh_local();
             self.refresh_remote();
@@ -779,6 +919,20 @@ impl WherryApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
+}
+
+const SC_SITES: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::S);
+const SC_QUIT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Q);
+const SC_NEW_TAB: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::T);
+const SC_CLOSE_TAB: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::W);
+const SC_COMPARE: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::O);
+const SC_SYNC: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Y);
+const SC_RECONNECT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::R);
+const SC_DISCONNECT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::D);
+const SC_REFRESH: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::NONE, Key::F5);
+
+fn sc(ui: &egui::Ui, s: egui::KeyboardShortcut) -> String {
+    ui.ctx().format_shortcut(&s)
 }
 
 fn path_bar<P: PathKey>(ui: &mut egui::Ui, text: &mut String, history: &[P], side: Side, cwd: Option<&P>) -> Option<P> {

@@ -132,6 +132,9 @@ pub struct Settings {
     pub show_queue: bool,
     pub history: Vec<HistoryEntry>,
     pub last_local_dir: Option<PathBuf>,
+    pub editor: String,
+    pub compare_mode: crate::compare::CompareMode,
+    pub compare_hide_identical: bool,
 }
 
 impl Default for Settings {
@@ -150,6 +153,9 @@ impl Default for Settings {
             show_queue: true,
             history: Vec::new(),
             last_local_dir: None,
+            editor: String::new(),
+            compare_mode: crate::compare::CompareMode::default(),
+            compare_hide_identical: false,
         }
     }
 }
