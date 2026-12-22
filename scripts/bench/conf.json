@@ -1,0 +1,89 @@
+{
+  "display": ":307",
+  "data": "/dev/shm/wherry-bench",
+  "work": "/work/ziprs/bench",
+  "out": "/work/ziprs/bench/out",
+  "agent": "/work/ziprs/bench/run/agent.sock",
+  "wherry": "/work/ziprs/bench/bin/wherry-main",
+  "port": 42950,
+  "wan_port": 42953,
+  "settle": {
+    "lo": 5,
+    "wan": 7
+  },
+  "limit": 900,
+  "rows": {
+    "filezilla": {
+      "up": {
+        "site-up": [
+          46,
+          358
+        ],
+        "big-up.bin": [
+          56,
+          383
+        ],
+        "mid-up.bin": [
+          58,
+          408
+        ]
+      },
+      "down": {
+        "site-down": [
+          660,
+          358
+        ],
+        "big-down.bin": [
+          670,
+          383
+        ],
+        "mid-down.bin": [
+          672,
+          408
+        ]
+      }
+    },
+    "wherry": {
+      "up": {
+        "site-up": [
+          53,
+          421
+        ],
+        "big-up.bin": [
+          63,
+          439
+        ],
+        "mid-up.bin": [
+          65,
+          457
+        ]
+      },
+      "down": {
+        "site-down": [
+          660,
+          421
+        ],
+        "big-down.bin": [
+          671,
+          439
+        ],
+        "mid-down.bin": [
+          673,
+          457
+        ]
+      }
+    }
+  },
+  "menu_first": {
+    "filezilla": [
+      57,
+      18
+    ],
+    "wherry": [
+      30,
+      15
+    ]
+  },
+  "calm_load": 40,
+  "calm_wait": 900
+}
