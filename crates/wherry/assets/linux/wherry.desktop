@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Wherry
+GenericName=File Transfer Client
+Comment=Transfer files over SFTP, FTP, FTPS, S3 and WebDAV
+Exec=wherry
+Icon=wherry
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=sftp;ftp;ftps;s3;webdav;ssh;upload;download;
+StartupWMClass=wherry
+StartupNotify=true
