@@ -36,6 +36,11 @@
 byte mark (`hold_at`, `held`, `release`). A hold stops every pipe from forwarding once the total reaches the mark,
 until the mark moves.
 
+The pipe that crosses the `cut_after_bytes` mark stops forwarding right after that read, then every connection is cut.
+It used to only signal the cut and keep looping: on loopback its reads and writes were always ready, so a 3 MiB S3
+download (about 32 reads of 64 KiB, below tokio's cooperative budget) could finish before the cut was acted on, and
+`range_download_resume` failed on a GitHub runner with the whole body downloaded.
+
 `wherry/tests/e2e_resume.rs` uses the hold for SFTP, S3 and WebDAV: it sets the mark at 30% of the tree's bytes, cuts
 when `held()` is true, moves the mark to 60%, cuts again and releases. The cut therefore always lands while data is
 moving. Polling the byte count every 5 ms was not enough: on a loaded Mac the poll woke late, the three 40 MiB files

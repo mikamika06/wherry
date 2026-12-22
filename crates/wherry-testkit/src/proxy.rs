@@ -135,6 +135,7 @@ async fn pipe(
             if total >= c1.load(Ordering::SeqCst) {
                 c1.store(u64::MAX, Ordering::SeqCst);
                 t1.send_modify(|v| *v += 1);
+                break;
             }
             h1.wait(total).await;
         }
@@ -153,6 +154,7 @@ async fn pipe(
             if total >= cut_after.load(Ordering::SeqCst) {
                 cut_after.store(u64::MAX, Ordering::SeqCst);
                 cut_tx.send_modify(|v| *v += 1);
+                break;
             }
             h2.wait(total).await;
         }
