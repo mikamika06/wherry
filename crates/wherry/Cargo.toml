@@ -1,0 +1,56 @@
+[package]
+name = "wherry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Dual-pane file transfer client for SFTP, FTP/FTPS, S3 and WebDAV"
+
+[lib]
+name = "wherry_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wherry"
+path = "src/main.rs"
+
+[dependencies]
+wherry-core.workspace = true
+wherry-sftp.workspace = true
+wherry-ftp.workspace = true
+wherry-s3.workspace = true
+wherry-dav.workspace = true
+wherry-xfer.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland", "clipboard"] }
+egui_extras = { version = "0.38", default-features = false }
+roxmltree = "0.21"
+base64.workspace = true
+getrandom = "0.4"
+keyring-core = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = { version = "1.1", default-features = false }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0", features = ["crypto-rust"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Time"] }
+
+[dev-dependencies]
+wherry-testkit.workspace = true
+tempfile.workspace = true
+egui_kittest = "0.38"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+winit = { version = "0.30", default-features = false }

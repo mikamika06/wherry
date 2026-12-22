@@ -1,0 +1,12 @@
+title = "Wherry"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "PEM markers in the SFTP key parser, its unit-test key vectors, and the test that checks a generated key's header"
+targetRules = ["private-key"]
+paths = [
+  '''^crates/wherry-sftp/src/keyfile\.rs$''',
+  '''^crates/wherry-sftp/tests/auth\.rs$''',
+]

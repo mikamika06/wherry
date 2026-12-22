@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<FileZilla3 version="3.67.1" platform="*nix">
+	<Servers>
+		<Server>
+			<Host>half.example</Host>
+			<Port>21</Port>
+			<Protocol>0
+		</Server>
+	<Servers>

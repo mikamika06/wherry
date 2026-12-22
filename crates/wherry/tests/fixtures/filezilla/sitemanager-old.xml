@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<FileZilla3>
+    <Servers>
+        <Server>Old style name
+            <Host>legacy.example</Host>
+            <Port>21</Port>
+            <Protocol>0</Protocol>
+            <Type>0</Type>
+            <User>legacy</User>
+            <Pass>legacy-plain</Pass>
+            <Logontype>1</Logontype>
+            <TimezoneOffset>0</TimezoneOffset>
+            <PasvMode>MODE_DEFAULT</PasvMode>
+            <MaximumMultipleConnections>0</MaximumMultipleConnections>
+            <EncodingType>Auto</EncodingType>
+            <BypassProxy>0</BypassProxy>
+            <Comments />
+            <LocalDir />
+            <RemoteDir>1 0 3 pub</RemoteDir>
+        </Server>
+        <Folder expanded="1">Nested
+            <Folder expanded="1">Deeper
+                <Server>Second old site
+                    <Host>legacy2.example</Host>
+                    <Port>2121</Port>
+                    <Protocol>0</Protocol>
+                    <Type>0</Type>
+                    <User>legacy2</User>
+                    <Pass>second</Pass>
+                    <Logontype>1</Logontype>
+                </Server>
+            </Folder>
+        </Folder>
+    </Servers>
+</FileZilla3>

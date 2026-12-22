@@ -1,0 +1,12 @@
+[package]
+name = "wherry-testkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+wherry-core.workspace = true
+tokio.workspace = true
+tempfile.workspace = true
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }

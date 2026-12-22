@@ -1,0 +1,419 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<FileZilla3 version="3.67.1" platform="*nix">
+	<Servers>
+		<Server>
+			<Host>ftp.root.example</Host>
+			<Port>21</Port>
+			<Protocol>0</Protocol>
+			<Type>0</Type>
+			<User>alice</User>
+			<Pass encoding="base64">YWxpY2UtcHc=</Pass>
+			<Logontype>1</Logontype>
+			<PasvMode>MODE_ACTIVE</PasvMode>
+			<EncodingType>Auto</EncodingType>
+			<Comments>Root level site</Comments>
+			<LocalDir>/home/alice/www</LocalDir>
+			<RemoteDir>1 0 3 www</RemoteDir>
+			<BypassProxy>0</BypassProxy>
+			<Name>Plain FTP at root</Name>
+		</Server>
+		<Folder expanded="1">Work
+			<Server>
+				<Host>build.work.example</Host>
+				<Port>2222</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>bob</User>
+				<Logontype>5</Logontype>
+				<Keyfile>/home/bob/.ssh/id_ed25519</Keyfile>
+				<RemoteDir>1 0 4 home 3 bob</RemoteDir>
+				<BypassProxy>0</BypassProxy>
+				<Name>Build box</Name>
+			</Server>
+			<Folder expanded="1">Clients
+				<Folder expanded="0">Acme
+					<Server>
+						<Host>ftps.acme.example</Host>
+						<Port>990</Port>
+						<Protocol>3</Protocol>
+						<Type>0</Type>
+						<User>acme</User>
+						<Pass encoding="base64">YWNtZSBwYXNzIHdpdGggc3BhY2Vz</Pass>
+						<Logontype>1</Logontype>
+						<PasvMode>MODE_PASSIVE</PasvMode>
+						<Comments>Two lines
+of comments</Comments>
+						<LocalDir>C:\Users\acme\site</LocalDir>
+						<RemoteDir>1 0 6 public 4 html</RemoteDir>
+						<BypassProxy>0</BypassProxy>
+						<Name>Acme implicit FTPS</Name>
+					</Server>
+					<Server>
+						<Host>ftpes.acme.example</Host>
+						<Port>21</Port>
+						<Protocol>4</Protocol>
+						<Type>0</Type>
+						<User>acme</User>
+						<Pass encoding="base64">YWNjdC1wdw==</Pass>
+						<Logontype>4</Logontype>
+						<Account>billing-7</Account>
+						<PasvMode>MODE_DEFAULT</PasvMode>
+						<BypassProxy>0</BypassProxy>
+						<Name>Acme explicit FTPS with account</Name>
+					</Server>
+				</Folder>
+				<Server>
+					<Host>mirror.clients.example</Host>
+					<Port>21</Port>
+					<Protocol>6</Protocol>
+					<Type>0</Type>
+					<Logontype>0</Logontype>
+					<PasvMode>MODE_DEFAULT</PasvMode>
+					<BypassProxy>0</BypassProxy>
+					<Name>Legacy anonymous FTP</Name>
+				</Server>
+			</Folder>
+			<Server>
+				<Host>s3.eu-west-1.amazonaws.com</Host>
+				<Port>443</Port>
+				<Protocol>7</Protocol>
+				<Type>0</Type>
+				<User>AKIAFIXTUREKEY0001</User>
+				<Pass encoding="base64">Zml4dHVyZS9zZWNyZXQra2V5PQ==</Pass>
+				<Logontype>1</Logontype>
+				<Parameter Name="region">eu-west-1</Parameter>
+				<RemoteDir>1 0 7 backups</RemoteDir>
+				<BypassProxy>0</BypassProxy>
+				<Name>Work backups</Name>
+			</Server>
+		</Folder>
+		<Folder expanded="0">Cloud services
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>2</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>HTTP site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>5</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>HTTPS site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>8</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Storj legacy site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>10</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Azure Files site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>11</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Azure Blob site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>12</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Swift site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>13</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Google Cloud site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>14</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Google Drive site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>15</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Dropbox site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>16</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>OneDrive site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>17</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>B2 site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>18</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Box site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>20</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Rackspace site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>21</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Storj site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>22</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>S3 SSO site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>23</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>GCS service account site</Name>
+			</Server>
+			<Server>
+				<Host>cloud.example</Host>
+				<Port>443</Port>
+				<Protocol>24</Protocol>
+				<Type>0</Type>
+				<User>u</User>
+				<Pass encoding="base64">eA==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>R2 site</Name>
+			</Server>
+		</Folder>
+		<Folder expanded="1">Логін / ログイン 🚀
+			<Server>
+				<Host>dav.kyiv.example</Host>
+				<Port>443</Port>
+				<Protocol>9</Protocol>
+				<Type>0</Type>
+				<User>оля</User>
+				<Logontype>2</Logontype>
+				<RemoteDir>1 0 9 Документи 3 データ 2 🚀</RemoteDir>
+				<BypassProxy>0</BypassProxy>
+				<Name>Сервер Київ</Name>
+			</Server>
+			<Server>
+				<Host>dav.plain.example</Host>
+				<Port>8080</Port>
+				<Protocol>19</Protocol>
+				<Type>0</Type>
+				<User>kim</User>
+				<Logontype>3</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Plain WebDAV interactive</Name>
+			</Server>
+			<Server>
+				<Host>sftp.locked.example</Host>
+				<Port>22</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>carol</User>
+				<Pass encoding="crypt" pubkey="UHVibGljS2V5Rml4dHVyZUZvcldoZXJyeVRlc3RzMDAwMDAwMDAw">QXV0aG9yZWRGaXh0dXJlQ2lwaGVydGV4dE5vdEFSZWFsUGFzc3dvcmQ=</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Master password site</Name>
+			</Server>
+			<Server>
+				<Host>old.ftp.example</Host>
+				<Port>21</Port>
+				<Protocol>0</Protocol>
+				<Type>0</Type>
+				<User>dave</User>
+				<Pass>plain &amp; simple</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Ancient plain password</Name>
+			</Server>
+			<Server>
+				<Host>s3.amazonaws.com</Host>
+				<Port>443</Port>
+				<Protocol>7</Protocol>
+				<Type>0</Type>
+				<User></User>
+				<Logontype>6</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>S3 with profile</Name>
+			</Server>
+			<Server>
+				<Host>adc.example</Host>
+				<Port>22</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>eve</User>
+				<Logontype>7</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>SFTP with ADC logon</Name>
+			</Server>
+			<Server>
+				<Host>unicode.example</Host>
+				<Port>22</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>фрося</User>
+				<Pass encoding="base64">0L/QsNGA0L7Qu9GMLfCflJEt44OR44K5</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Unicode password</Name>
+			</Server>
+			<Server>
+				<Host>odd.example</Host>
+				<Port>21</Port>
+				<Protocol>0</Protocol>
+				<Type>0</Type>
+				<User>frank</User>
+				<Pass encoding="rot13">frperg</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Odd encoding</Name>
+			</Server>
+			<Server>
+				<Host>bad.example</Host>
+				<Port>22</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>gina</User>
+				<Logontype>2</Logontype>
+				<RemoteDir>1 0 9 short</RemoteDir>
+				<BypassProxy>0</BypassProxy>
+				<Name>Bad remote dir</Name>
+			</Server>
+			<Server>
+				<Host>logon.example</Host>
+				<Port>21</Port>
+				<Protocol>0</Protocol>
+				<Type>0</Type>
+				<User>hal</User>
+				<Logontype>9</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Unknown logon</Name>
+			</Server>
+			<Server>
+				<Host>port.example</Host>
+				<Port>70000</Port>
+				<Protocol>1</Protocol>
+				<Type>0</Type>
+				<User>ivy</User>
+				<Logontype>2</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Port out of range</Name>
+			</Server>
+			<Server>
+				<Host></Host>
+				<Port>21</Port>
+				<Protocol>0</Protocol>
+				<Type>0</Type>
+				<Logontype>0</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>No host</Name>
+			</Server>
+			<Server>
+				<Host>future.example</Host>
+				<Port>443</Port>
+				<Protocol>99</Protocol>
+				<Type>0</Type>
+				<User>jo</User>
+				<Pass encoding="base64">eQ==</Pass>
+				<Logontype>1</Logontype>
+				<BypassProxy>0</BypassProxy>
+				<Name>Future protocol</Name>
+			</Server>
+		</Folder>
+		<Folder expanded="1">Empty folder</Folder>
+	</Servers>
+</FileZilla3>
