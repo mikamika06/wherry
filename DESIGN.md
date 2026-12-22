@@ -107,7 +107,8 @@ How:
 - Library-level SFTP numbers against OpenSSH `sftp` and `scp` are in `crates/wherry-sftp/DESIGN.md`.
 
 The demo GIF and screenshots in `docs/` were recorded under Xvfb with ffmpeg and xdotool against a chrooted OpenSSH
-sshd and a local MinIO: `cargo run --example demo_servers` starts the MinIO side and writes the site file.
+sshd and a local MinIO: `cargo run --example demo_servers` starts the MinIO side and writes the site file. Wherry itself
+ran in a chroot holding only the libraries it maps, so the local side shows a plain `/home/sam`.
 
 ## 6. Notes per crate
 
