@@ -6,6 +6,7 @@ use tokio::sync::{Notify, watch};
 use wherry_core::{ConnectCtx, Connector, Log, LogLevel, Site, path};
 
 use crate::api::*;
+use crate::limit::Limiter;
 use crate::state::{Fx, NewJob, State};
 use crate::{speed, tlog, worker};
 
@@ -20,6 +21,8 @@ pub(crate) struct Inner {
     idle_tx: watch::Sender<bool>,
     wake: Arc<Notify>,
     pub bytes_total: AtomicU64,
+    pub download_limit: Arc<Limiter>,
+    pub upload_limit: Arc<Limiter>,
     tlog: tlog::TransferLog,
 }
 
@@ -126,6 +129,8 @@ impl Engine {
     ) -> Engine {
         let (idle_tx, _) = watch::channel(true);
         let wake = Arc::new(Notify::new());
+        let download_limit = Arc::new(Limiter::new(config.download_limit));
+        let upload_limit = Arc::new(Limiter::new(config.upload_limit));
         let inner = Arc::new(Inner {
             rt: rt.clone(),
             connector,
@@ -135,6 +140,8 @@ impl Engine {
             idle_tx,
             wake: wake.clone(),
             bytes_total: AtomicU64::new(0),
+            download_limit,
+            upload_limit,
             tlog: tlog::TransferLog::default(),
         });
         rt.spawn(speed::ticker(Arc::downgrade(&inner), wake));
@@ -331,6 +338,8 @@ impl Engine {
     }
 
     pub fn set_config(&self, config: EngineConfig) {
+        self.inner.download_limit.set_rate(config.download_limit);
+        self.inner.upload_limit.set_rate(config.upload_limit);
         self.inner.with_state(|s, fx| {
             s.config = config;
             s.config.parallel = s.config.parallel.max(1);

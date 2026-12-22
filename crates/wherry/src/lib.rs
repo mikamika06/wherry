@@ -15,6 +15,7 @@ pub mod prompt;
 pub mod queue;
 pub mod settings;
 pub mod sites;
+pub mod speedlimit;
 pub mod theme;
 pub mod ui;
 

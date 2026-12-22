@@ -123,6 +123,9 @@ pub struct Settings {
     pub verify_checksums: bool,
     pub default_overwrite: Overwrite,
     pub preserve_timestamps: bool,
+    pub speed_limits: bool,
+    pub download_limit_kib: u64,
+    pub upload_limit_kib: u64,
     pub show_log: bool,
     pub show_local_tree: bool,
     pub show_remote_tree: bool,
@@ -138,6 +141,9 @@ impl Default for Settings {
             verify_checksums: true,
             default_overwrite: Overwrite::Ask,
             preserve_timestamps: true,
+            speed_limits: false,
+            download_limit_kib: 1024,
+            upload_limit_kib: 512,
             show_log: true,
             show_local_tree: true,
             show_remote_tree: true,
@@ -171,6 +177,10 @@ impl Settings {
         self.history.truncate(HISTORY_LEN);
     }
 
+    pub fn limit_bytes(&self, kib: u64) -> u64 {
+        if self.speed_limits { kib.saturating_mul(1024) } else { 0 }
+    }
+
     pub fn engine_config(&self, transfer_log: Option<PathBuf>) -> EngineConfig {
         EngineConfig {
             parallel: self.parallel.clamp(1, 10),
@@ -178,6 +188,8 @@ impl Settings {
             default_conflict: self.default_overwrite.action(),
             preserve_mtime: self.preserve_timestamps,
             transfer_log,
+            download_limit: self.limit_bytes(self.download_limit_kib),
+            upload_limit: self.limit_bytes(self.upload_limit_kib),
             ..EngineConfig::default()
         }
     }
@@ -231,6 +243,32 @@ mod tests {
         assert_eq!(s.engine_config(None).default_conflict, ConflictAction::Skip);
         assert_eq!(Overwrite::Ask.request_conflict(), None);
         assert_eq!(Overwrite::Resume.request_conflict(), Some(ConflictAction::Resume));
+    }
+
+    #[test]
+    fn speed_limits_survive_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        let off = Settings::default();
+        assert!(!off.speed_limits);
+        assert_eq!((off.engine_config(None).download_limit, off.engine_config(None).upload_limit), (0, 0));
+        let s = Settings { speed_limits: true, download_limit_kib: 1500, upload_limit_kib: 0, ..Settings::default() };
+        s.save(&p).unwrap();
+        let back = Settings::load(&p);
+        assert_eq!(back, s);
+        let cfg = back.engine_config(None);
+        assert_eq!((cfg.download_limit, cfg.upload_limit), (1500 * 1024, 0));
+        let off = Settings { speed_limits: false, ..back };
+        off.save(&p).unwrap();
+        let back = Settings::load(&p);
+        assert_eq!((back.download_limit_kib, back.upload_limit_kib), (1500, 0));
+        assert_eq!(back.engine_config(None).download_limit, 0);
+        let old = r#"{"parallel": 3, "verify_checksums": false}"#;
+        std::fs::write(&p, old).unwrap();
+        let back = Settings::load(&p);
+        assert_eq!(back.parallel, 3);
+        assert!(!back.speed_limits);
+        assert_eq!((back.download_limit_kib, back.upload_limit_kib), (1024, 512));
     }
 
     #[test]

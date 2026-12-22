@@ -152,6 +152,8 @@ impl WherryApp {
                             self.queue_action(QueueAction::StopAll);
                             ui.close();
                         }
+                        ui.separator();
+                        self.speed_limit_menu(ui);
                     });
                     ui.menu_button("Server", |ui| {
                         let has_site = self.conn.site.is_some() || !self.settings.history.is_empty();
@@ -474,6 +476,8 @@ impl WherryApp {
                         ui.separator();
                         let sp = fmt::speed(s.speed_bps);
                         ui.label(if sp.is_empty() { "Speed: -".to_string() } else { format!("Speed: {sp}") });
+                        ui.separator();
+                        self.speed_limit_indicator(ui);
                         if self.engine.is_paused() && self.snapshot.queued_count > 0 {
                             ui.separator();
                             ui.label(RichText::new("Queue paused").color(ui.visuals().warn_fg_color));
