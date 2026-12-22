@@ -37,16 +37,25 @@ pub fn binary() -> PathBuf {
     })
 }
 
-fn health_ready(port: u16) -> bool {
-    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return false };
+fn http_get(port: u16, path: &str) -> String {
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return String::new() };
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    let req = format!("GET /minio/health/ready HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if s.write_all(req.as_bytes()).is_err() {
+        return String::new();
+    }
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn api_ready(port: u16, region: Option<&str>) -> bool {
+    if !http_get(port, "/minio/health/ready").starts_with("HTTP/1.1 200") {
         return false;
     }
-    let mut buf = [0u8; 64];
-    let n = s.read(&mut buf).unwrap_or(0);
-    String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200")
+    let probe = http_get(port, "/wherry-probe?location");
+    let answered = probe.starts_with("HTTP/1.1 ") && !probe.starts_with("HTTP/1.1 503");
+    answered && region.is_none_or(|r| probe.contains(&format!("<Region>{r}</Region>")))
 }
 
 fn write_self_signed(dir: &Path) -> String {
@@ -103,7 +112,11 @@ impl Minio {
         let server = ServerProcess::spawn("minio", cmd, port, dir);
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let ready = if config.tls { server.log().contains("API: https://") } else { health_ready(port) };
+            let ready = if config.tls {
+                server.log().contains("API: https://")
+            } else {
+                api_ready(port, config.region.as_deref())
+            };
             if ready {
                 break;
             }

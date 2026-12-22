@@ -184,8 +184,13 @@ Paths are `/bucket/key...`; `/` is the account.
 - `wherry_testkit::minio`: `Minio::start()`, `Minio::start_tls()`, `Minio::launch(MinioConfig { tls, region })`. It runs
   `minio server <tmp>/data --address 127.0.0.1:<port> --console-address 127.0.0.1:<port2> --certs-dir <tmp>/certs` with
   `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`, `MINIO_UPDATE=off`, `MINIO_CI_CD=1`, and `MINIO_SITE_REGION` when a region is
-  given. `--certs-dir` is always passed so MinIO never creates `~/.minio`. Readiness: `GET /minio/health/ready` must answer
-  200 (plain HTTP), or the log must show the `API: https://` banner (TLS). For TLS a self-signed ECDSA certificate for
+  given. `--certs-dir` is always passed so MinIO never creates `~/.minio`. Readiness over plain HTTP: `GET
+  /minio/health/ready` must answer 200, and an anonymous `GET /wherry-probe?location` must answer something other than
+  503 and, when a region is set, carry `<Region>{region}</Region>`. The health check alone was not enough: it answers
+  200 while the S3 API still returns 503 `XMinioServerNotInitialized`, and there is a short window after that in which
+  requests are served before `MINIO_SITE_REGION` is in force, so a request signed for `us-east-1` was accepted and
+  `region_mismatch_is_retried_and_remembered` failed in 11 of 80 runs of the MinIO suite on a loaded Linux machine.
+  With TLS the log must show the `API: https://` banner. For TLS a self-signed ECDSA certificate for
   `127.0.0.1` and `localhost` is generated with rcgen (ring provider, no default features) into `public.crt`/`private.key`.
   The server runs under `ServerProcess`, which kills it by PID on drop.
 - `minio::shared()` hands out one server per test binary through an `Arc` kept in a `Weak` slot: tests running at the same
