@@ -27,8 +27,8 @@ use crate::{dev, theme};
 pub const SNAPSHOT_LIMIT: usize = 1000;
 
 pub enum AppMsg {
-    Browse(BrowseEvent),
-    Local(LocalEvent),
+    Browse(u64, BrowseEvent),
+    Local(u64, LocalEvent),
     Prompt(PromptRequest),
 }
 
@@ -103,6 +103,13 @@ pub struct WherryApp {
     pub(crate) window_title: String,
     pub(crate) about_texture: Option<egui::TextureHandle>,
     pub(crate) splits: crate::ui::Splits,
+    pub(crate) tabs: crate::tabs::Tabs,
+    pub(crate) sync: Option<crate::sync::SyncBase>,
+    pub(crate) compare_seen: Option<(u64, u64, crate::compare::CompareMode, bool)>,
+    pub(crate) comparison: Option<crate::compare::Comparison>,
+    pub(crate) comparing: bool,
+    pub(crate) edits: crate::edit::Edits,
+    pub(crate) quit_confirmed: bool,
 }
 
 impl WherryApp {
@@ -159,13 +166,14 @@ impl WherryApp {
             let c = egui_ctx.clone();
             engine.set_notify(Arc::new(move || c.request_repaint_after(Duration::from_millis(80))));
         }
+        let browse_ctx = base_ctx.with_source("browse");
         let browser = {
             let send = send.clone();
             Browser::spawn(
                 rt.handle(),
                 connector.clone(),
-                base_ctx.with_source("browse"),
-                Arc::new(move |e| send(AppMsg::Browse(e))),
+                browse_ctx.clone(),
+                Arc::new(move |e| send(AppMsg::Browse(1, e))),
             )
         };
         let store = SiteStore::load(&paths.sites);
@@ -213,6 +221,15 @@ impl WherryApp {
             window_title: "Wherry".to_string(),
             about_texture: None,
             splits: Default::default(),
+            tabs: crate::tabs::Tabs::new(connector.clone(), browse_ctx),
+            sync: None,
+            compare_seen: None,
+            comparison: None,
+            comparing: false,
+            edits: crate::edit::Edits::new(
+                std::env::temp_dir().join(format!("wherry-edit-{}", std::process::id())),
+            ),
+            quit_confirmed: false,
         };
         let start_dir = args
             .local
@@ -247,8 +264,9 @@ impl WherryApp {
     fn local_sink(&self) -> localfs::LocalSink {
         let tx = self.tx.clone();
         let c = self.egui_ctx.clone();
+        let tab = self.tabs.active;
         Arc::new(move |e| {
-            let _ = tx.lock().unwrap().send(AppMsg::Local(e));
+            let _ = tx.lock().unwrap().send(AppMsg::Local(tab, e));
             c.request_repaint();
         })
     }
@@ -280,8 +298,12 @@ impl WherryApp {
     pub fn pump(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                AppMsg::Browse(e) => self.on_browse(e),
-                AppMsg::Local(e) => self.on_local(e),
+                AppMsg::Browse(tab, e) => {
+                    self.with_tab(tab, |a| a.on_browse(e));
+                }
+                AppMsg::Local(tab, e) => {
+                    self.with_tab(tab, |a| a.on_local(e));
+                }
                 AppMsg::Prompt(r) => self.prompts.push_back(PromptUi::new(r)),
             }
         }
@@ -294,7 +316,15 @@ impl WherryApp {
         }
         let finished = self.engine.take_finished();
         if !finished.is_empty() {
-            self.after_transfers(&finished);
+            let ev = self.edits.on_finished(&finished);
+            self.edit_events(ev);
+        }
+        let ev = self.edits.poll();
+        self.edit_events(ev);
+        if !finished.is_empty() {
+            for tab in self.tab_ids() {
+                self.with_tab(tab, |a| a.after_transfers(&finished));
+            }
         }
         self.logui.pull(&self.log);
     }
@@ -309,8 +339,12 @@ impl WherryApp {
     fn after_transfers(&mut self, jobs: &[wherry_xfer::JobView]) {
         let mut remote_dirs: Vec<String> = Vec::new();
         let mut local_dirs: Vec<PathBuf> = Vec::new();
+        let site_name = self.conn.site.as_ref().map(|s| s.display_name());
         for j in jobs {
             if j.state != JobState::Done {
+                continue;
+            }
+            if j.direction == Direction::Upload && site_name.as_deref() != Some(j.site_name.as_str()) {
                 continue;
             }
             match j.direction {
@@ -375,7 +409,9 @@ impl WherryApp {
                         self.local_navigate(p);
                     }
                 }
-                self.focus = Focus::Remote;
+                if self.focus != Focus::Log && self.focus != Focus::Queue {
+                    self.focus = Focus::Remote;
+                }
             }
             BrowseEvent::ConnectFailed { message, auth, cancelled, .. } => {
                 self.conn.state = ConnState::Disconnected;
@@ -715,7 +751,7 @@ impl WherryApp {
         for a in actions {
             match a {
                 PaneAction::Focus => self.focus = Focus::Local,
-                PaneAction::Navigate(p) => self.local_navigate(p),
+                PaneAction::Navigate(p) => self.user_nav_local(p),
                 PaneAction::Load(p) => {
                     if self.local.pending.insert(p.clone()) {
                         self.local_op(LocalOp::List(p));
@@ -723,14 +759,33 @@ impl WherryApp {
                 }
                 PaneAction::Up => {
                     if let Some(p) = self.local.cwd.as_ref().and_then(|c| c.parent_dir()) {
-                        self.local_navigate(p);
+                        self.user_nav_local(p);
                     }
                 }
                 PaneAction::Refresh => self.refresh_local(),
                 PaneAction::Transfer { names, start } => self.transfer_from(Side::Local, names, None, start),
-                PaneAction::Mkdir => {
+                PaneAction::Mkdir { enter } => {
                     if let Some(c) = self.local.cwd.clone() {
-                        self.dialogs.push_back(Dialog::Mkdir { dir: c.to_dir_ref(), name: "New directory".into() });
+                        self.dialogs.push_back(Dialog::Mkdir {
+                            dir: c.to_dir_ref(),
+                            name: "New directory".into(),
+                            enter,
+                        });
+                    }
+                }
+                PaneAction::NewFile => {
+                    if let Some(c) = self.local.cwd.clone() {
+                        self.dialogs.push_back(Dialog::NewFile { dir: c.to_dir_ref(), name: "new file.txt".into() });
+                    }
+                }
+                PaneAction::Edit(name) => {
+                    if let Some(c) = self.local.cwd.clone() {
+                        self.open_local(&c.join(&name), true);
+                    }
+                }
+                PaneAction::Open(name) => {
+                    if let Some(c) = self.local.cwd.clone() {
+                        self.open_local(&c.join(&name), false);
                     }
                 }
                 PaneAction::Rename(name) => {
@@ -759,7 +814,7 @@ impl WherryApp {
         for a in actions {
             match a {
                 PaneAction::Focus => self.focus = Focus::Remote,
-                PaneAction::Navigate(p) => self.remote_navigate(p),
+                PaneAction::Navigate(p) => self.user_nav_remote(p),
                 PaneAction::Load(p) => {
                     if !self.remote.pending.contains(&p) {
                         self.remote_op(BrowseOp::List(p));
@@ -767,16 +822,26 @@ impl WherryApp {
                 }
                 PaneAction::Up => {
                     if let Some(p) = self.remote.cwd.as_ref().and_then(|c| c.parent_dir()) {
-                        self.remote_navigate(p);
+                        self.user_nav_remote(p);
                     }
                 }
                 PaneAction::Refresh => self.refresh_remote(),
                 PaneAction::Transfer { names, start } => self.transfer_from(Side::Remote, names, None, start),
-                PaneAction::Mkdir => {
+                PaneAction::Mkdir { enter } => {
                     if let Some(c) = self.remote.cwd.clone() {
-                        self.dialogs.push_back(Dialog::Mkdir { dir: c.to_dir_ref(), name: "New directory".into() });
+                        self.dialogs.push_back(Dialog::Mkdir {
+                            dir: c.to_dir_ref(),
+                            name: "New directory".into(),
+                            enter,
+                        });
                     }
                 }
+                PaneAction::NewFile => {
+                    if let Some(c) = self.remote.cwd.clone() {
+                        self.dialogs.push_back(Dialog::NewFile { dir: c.to_dir_ref(), name: "new file.txt".into() });
+                    }
+                }
+                PaneAction::Edit(name) | PaneAction::Open(name) => self.edit_remote(&name),
                 PaneAction::Rename(name) => {
                     if let Some(c) = self.remote.cwd.clone() {
                         self.dialogs.push_back(Dialog::Rename { dir: c.to_dir_ref(), old: name.clone(), new: name });
@@ -874,6 +939,8 @@ impl WherryApp {
         self.save_settings();
         self.engine.cancel_all();
         self.browser.disconnect(self.conn.session + 1);
+        self.disconnect_all_tabs();
+        self.edits.cleanup();
         if let Some(rt) = self.rt.take() {
             rt.shutdown_timeout(Duration::from_millis(500));
         }

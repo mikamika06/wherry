@@ -15,7 +15,11 @@ use crate::{fmt, sites};
 pub enum Dialog {
     Error { title: String, message: String },
     ConfirmDelete { dir: DirRef, items: Vec<(String, bool)> },
-    Mkdir { dir: DirRef, name: String },
+    Mkdir { dir: DirRef, name: String, enter: bool },
+    NewFile { dir: DirRef, name: String },
+    EditChanged { id: u64 },
+    SyncMissing { side: crate::model::Side, path: String },
+    QuitWithEdits,
     Rename { dir: DirRef, old: String, new: String },
     Chmod { paths: Vec<String>, names: Vec<String>, mode: u32, octal: String },
     Settings(Box<Settings>),
@@ -355,6 +359,12 @@ impl WherryApp {
 
     fn show_dialog(&mut self, ctx: &egui::Context) {
         let icon = self.about_icon(ctx);
+        let edits: Vec<(u64, String, String)> = self
+            .edits
+            .files
+            .iter()
+            .map(|f| (f.id, f.local.display().to_string(), format!("{} {}", f.site_label, f.remote_path())))
+            .collect();
         let Some(d) = self.dialogs.front_mut() else { return };
         let mut outcome = Outcome::None;
         let modal = egui::Modal::new(Id::unique("wherry_dialog")).show(ctx, |ui| match d {
@@ -403,6 +413,62 @@ impl WherryApp {
                 if matches!(outcome, Outcome::None) && enter(ctx) && !ctx.egui_wants_keyboard_input() {
                     outcome = Outcome::Ok;
                 }
+            }
+            Dialog::NewFile { name, .. } => {
+                ui.set_width(420.0);
+                ui.heading("Create new file");
+                ui.add_space(4.0);
+                ui.label("Please enter the name of the file which should be created:");
+                let r = ui.add(TextEdit::singleline(name).desired_width(f32::INFINITY).id(Id::unique("newfile_name")));
+                if !r.has_focus() && !r.lost_focus() {
+                    r.request_focus();
+                }
+                if r.gained_focus() {
+                    select_chars(ctx, r.id, 0, stem_len(name));
+                }
+                if r.lost_focus() && enter(ctx) {
+                    outcome = Outcome::Ok;
+                } else {
+                    outcome = buttons(ui, "OK", Some("Cancel"));
+                }
+            }
+            Dialog::EditChanged { id } => {
+                ui.set_width(480.0);
+                ui.heading("File has changed");
+                ui.add_space(4.0);
+                match edits.iter().find(|(i, _, _)| i == id) {
+                    Some((_, local, remote)) => {
+                        ui.label("The file you are editing was saved:");
+                        ui.label(RichText::new(local.as_str()).monospace());
+                        ui.add_space(2.0);
+                        ui.label("Upload it back to the server, over the original?");
+                        ui.label(RichText::new(remote.as_str()).monospace());
+                    }
+                    None => {
+                        ui.label("The file is no longer being edited.");
+                    }
+                }
+                outcome = buttons(ui, "Upload", Some("Not now"));
+            }
+            Dialog::SyncMissing { side, path } => {
+                ui.set_width(460.0);
+                ui.heading("Folder not found");
+                ui.add_space(4.0);
+                let place = if *side == crate::model::Side::Remote { "on the server" } else { "on this computer" };
+                ui.label(format!("Synchronized browsing needs this folder {place}, and it does not exist:"));
+                ui.label(RichText::new(path.as_str()).monospace());
+                ui.label("Create it, or turn synchronized browsing off?");
+                outcome = buttons(ui, "Create it", Some("Turn off"));
+            }
+            Dialog::QuitWithEdits => {
+                ui.set_width(440.0);
+                ui.heading("Edited files not uploaded");
+                ui.add_space(4.0);
+                ui.label("Some files you edited have changes that were not uploaded to the server. Quit anyway?");
+                ui.label(
+                    RichText::new("The local copies stay in the temporary folder.").color(ui.visuals().weak_text_color()),
+                );
+                outcome = buttons(ui, "Quit", Some("Cancel"));
             }
             Dialog::Mkdir { name, .. } => {
                 ui.set_width(420.0);
@@ -509,6 +575,13 @@ impl WherryApp {
                     ui.label("Timestamps:");
                     ui.checkbox(&mut s.preserve_timestamps, "Preserve modification times of transferred files");
                     ui.end_row();
+                    ui.label("Editor:");
+                    ui.add(
+                        TextEdit::singleline(&mut s.editor)
+                            .desired_width(280.0)
+                            .hint_text("system default, or a command such as code --wait"),
+                    );
+                    ui.end_row();
                 });
                 outcome = buttons(ui, "OK", Some("Cancel"));
             }
@@ -586,9 +659,17 @@ impl WherryApp {
         match outcome {
             Outcome::None => {}
             Outcome::Close => {
-                self.dialogs.pop_front();
+                if let Some(d) = self.dialogs.pop_front() {
+                    self.dialog_closed(d);
+                }
             }
             Outcome::Ok => self.dialog_ok(),
+        }
+    }
+
+    fn dialog_closed(&mut self, d: Dialog) {
+        if let Dialog::SyncMissing { .. } = d {
+            self.sync_missing_declined();
         }
     }
 
@@ -596,6 +677,19 @@ impl WherryApp {
         let Some(d) = self.dialogs.pop_front() else { return };
         match d {
             Dialog::Error { .. } | Dialog::About => {}
+            Dialog::EditChanged { id } => self.upload_edit(id),
+            Dialog::SyncMissing { side, path } => self.sync_create_missing(side, path),
+            Dialog::QuitWithEdits => {
+                self.quit_confirmed = true;
+                self.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Dialog::NewFile { dir, name } => {
+                let name = name.trim().to_string();
+                if name.is_empty() || name.contains('/') {
+                    return;
+                }
+                self.create_file(dir, name);
+            }
             Dialog::ConfirmDelete { dir, items } => match dir {
                 DirRef::Local(base) => {
                     let paths: Vec<PathBuf> = items.iter().map(|(n, _)| base.join(n)).collect();
@@ -609,14 +703,30 @@ impl WherryApp {
                     self.remote_op(BrowseOp::Delete(paths));
                 }
             },
-            Dialog::Mkdir { dir, name } => {
+            Dialog::Mkdir { dir, name, enter } => {
                 let name = name.trim().to_string();
                 if name.is_empty() {
                     return;
                 }
                 match dir {
+                    DirRef::Local(base) if enter => {
+                        let p = base.join(&name);
+                        match std::fs::create_dir(&p) {
+                            Ok(()) => {
+                                self.refresh_local();
+                                self.user_nav_local(p);
+                            }
+                            Err(e) => self.error("Create directory", format!("Could not create {}: {e}", p.display())),
+                        }
+                    }
                     DirRef::Local(base) => self.run_dialog_local(LocalOp::Mkdir(base.join(name))),
-                    DirRef::Remote(base) => self.remote_op(BrowseOp::Mkdir(rpath::join(&base, &name))),
+                    DirRef::Remote(base) => {
+                        let p = rpath::join(&base, &name);
+                        self.remote_op(BrowseOp::Mkdir(p.clone()));
+                        if enter {
+                            self.user_nav_remote(p);
+                        }
+                    }
                 }
             }
             Dialog::Rename { dir, old, new } => {

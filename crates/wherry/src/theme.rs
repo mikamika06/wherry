@@ -38,8 +38,11 @@ pub fn apply(ctx: &egui::Context) {
         v.widgets.inactive.weak_bg_fill = Color32::from_gray(228);
         v.widgets.inactive.bg_fill = Color32::from_gray(228);
         v.widgets.hovered.weak_bg_fill = Color32::from_gray(218);
-        v.widgets.inactive.fg_stroke = Stroke::new(1.0, Color32::from_gray(30));
-        v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Color32::from_gray(25));
+        v.widgets.inactive.fg_stroke = Stroke::new(1.0, Color32::from_gray(20));
+        v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Color32::from_gray(15));
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_gray(165));
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_gray(110));
+        v.widgets.active.bg_stroke = Stroke::new(1.0, Color32::from_rgb(30, 90, 170));
     });
     ctx.style_mut_of(Theme::Dark, |s| {
         let v = &mut s.visuals;
@@ -47,7 +50,28 @@ pub fn apply(ctx: &egui::Context) {
         v.extreme_bg_color = Color32::from_gray(24);
         v.selection.bg_fill = Color32::from_rgb(40, 76, 120);
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Color32::from_gray(215));
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_gray(90));
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_gray(140));
     });
+}
+
+pub fn compare_tint(mark: crate::compare::Mark, dark: bool) -> Color32 {
+    use crate::compare::Mark;
+    let a = if dark { 56 } else { 84 };
+    match mark {
+        Mark::Lonely => Color32::from_rgba_unmultiplied(255, 190, 0, a),
+        Mark::Newer => Color32::from_rgba_unmultiplied(40, 180, 80, a),
+        Mark::Differs => Color32::from_rgba_unmultiplied(235, 70, 60, a),
+    }
+}
+
+pub fn compare_swatch(mark: crate::compare::Mark) -> Color32 {
+    use crate::compare::Mark;
+    match mark {
+        Mark::Lonely => Color32::from_rgb(240, 180, 0),
+        Mark::Newer => Color32::from_rgb(40, 170, 80),
+        Mark::Differs => Color32::from_rgb(220, 70, 60),
+    }
 }
 
 pub fn list_bg(v: &egui::Visuals) -> Color32 {

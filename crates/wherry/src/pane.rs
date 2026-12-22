@@ -4,6 +4,7 @@ use eframe::egui::{self, Align, CornerRadius, Key, Layout, Modifiers, RichText, 
 use egui_extras::{Column, TableBuilder};
 use wherry_core::Entry;
 
+use crate::compare::Mark;
 use crate::icons::{self, Icon, Palette};
 use crate::model::{
     DirRef, DropZone, Mods, PathKey, Row, Selection, Side, SortColumn, SortSpec, XferItem, ZoneKind, sort_rows,
@@ -31,6 +32,9 @@ pub struct Pane<P: PathKey> {
     pub scroll_to: Option<usize>,
     pub tree_scroll_to_cwd: bool,
     pub tree_scroll_tries: u8,
+    pub hidden: HashSet<String>,
+    pub marks: HashMap<String, Mark>,
+    pub listing_gen: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +44,10 @@ pub enum PaneAction<P> {
     Up,
     Refresh,
     Transfer { names: Vec<String>, start: bool },
-    Mkdir,
+    Mkdir { enter: bool },
+    NewFile,
+    Edit(String),
+    Open(String),
     Rename(String),
     Delete(Vec<String>),
     Chmod(Vec<String>),
@@ -55,6 +62,16 @@ pub struct ListCtx<'a> {
     pub can_chmod: bool,
     pub other_ready: bool,
     pub zones: &'a mut Vec<DropZone>,
+}
+
+#[derive(Clone, Copy)]
+struct MenuCtx {
+    side: Side,
+    is_up: bool,
+    count: usize,
+    can_chmod: bool,
+    other_ready: bool,
+    connected: bool,
 }
 
 impl<P: PathKey> Pane<P> {
@@ -75,11 +92,28 @@ impl<P: PathKey> Pane<P> {
             scroll_to: None,
             tree_scroll_to_cwd: false,
             tree_scroll_tries: 0,
+            hidden: HashSet::new(),
+            marks: HashMap::new(),
+            listing_gen: 0,
         }
     }
 
     pub fn reset(&mut self) {
+        let generation = self.listing_gen + 1;
         *self = Pane::new(self.side);
+        self.listing_gen = generation;
+    }
+
+    pub fn current_entries(&self) -> Option<&Vec<Entry>> {
+        self.cwd.as_ref().and_then(|c| self.cache.get(c))
+    }
+
+    pub fn set_comparison(&mut self, marks: HashMap<String, Mark>, hidden: HashSet<String>) {
+        if self.marks != marks || self.hidden != hidden {
+            self.marks = marks;
+            self.hidden = hidden;
+            self.rebuild_rows();
+        }
     }
 
     pub fn has_parent(&self) -> bool {
@@ -106,6 +140,7 @@ impl<P: PathKey> Pane<P> {
         }
         self.tree_scroll_to_cwd = true;
         self.tree_scroll_tries = 0;
+        self.listing_gen += 1;
         self.rebuild_rows();
         !self.cache.contains_key(&path)
     }
@@ -115,6 +150,7 @@ impl<P: PathKey> Pane<P> {
         self.errors.remove(&path);
         self.cache.insert(path.clone(), entries);
         if self.cwd.as_ref() == Some(&path) {
+            self.listing_gen += 1;
             self.rebuild_rows();
         }
     }
@@ -133,7 +169,13 @@ impl<P: PathKey> Pane<P> {
     pub fn rebuild_rows(&mut self) {
         let entries = self.cwd.as_ref().and_then(|c| self.cache.get(c));
         self.rows = entries
-            .map(|e| e.iter().filter(|e| e.name != "." && e.name != "..").cloned().map(Row::new).collect())
+            .map(|e| {
+                e.iter()
+                    .filter(|e| e.name != "." && e.name != ".." && !self.hidden.contains(&e.name))
+                    .cloned()
+                    .map(Row::new)
+                    .collect()
+            })
             .unwrap_or_default();
         sort_rows(&mut self.rows, self.sort);
         self.rebuild_order();
@@ -277,6 +319,8 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
         let order = &pane.order;
         let rows = &pane.rows;
         let sel = &pane.sel;
+        let marks = &pane.marks;
+        let dark = ui.visuals().dark_mode;
         table
             .header(ROW_H + 2.0, |mut h| {
                 for c in cols {
@@ -305,8 +349,14 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
                     let r = if is_up { None } else { rows.get(i - offset) };
                     let selected = sel.is_selected(name);
                     row.set_selected(selected);
+                    let tint = if selected { None } else { marks.get(name).map(|m| theme::compare_tint(*m, dark)) };
                     for c in cols {
-                        row.col(|ui| match c {
+                        row.col(|ui| {
+                            if let Some(t) = tint {
+                                let r = ui.max_rect().expand2(vec2(4.0, 1.0));
+                                ui.painter().rect_filled(r, CornerRadius::ZERO, t);
+                            }
+                            match c {
                             SortColumn::Name => {
                                 let icon = match r {
                                     None => Icon::FolderUp,
@@ -349,6 +399,7 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
                                     ui.add(egui::Label::new(&r.owner_text).truncate());
                                 }
                             }
+                            }
                         });
                     }
                     let resp = row.response();
@@ -379,8 +430,16 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
                     }
                     let enter = if r.is_some_and(Row::is_dir) { Some(cwd.join_name(name)) } else { None };
                     let count = if selected { sel_count.max(1) } else { 1 };
+                    let mc = MenuCtx {
+                        side,
+                        is_up,
+                        count,
+                        can_chmod: lc.can_chmod,
+                        other_ready: lc.other_ready,
+                        connected: lc.connected,
+                    };
                     resp.context_menu(|ui| {
-                        row_menu(ui, side, is_up, enter, count, lc.can_chmod, lc.other_ready, &mut actions, name);
+                        row_menu(ui, mc, enter, &mut actions, name);
                     });
                 });
             });
@@ -392,10 +451,7 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
                 actions.push(PaneAction::Focus);
             }
             resp.context_menu(|ui| {
-                if ui.button("Create directory...").clicked() {
-                    actions.push(PaneAction::Mkdir);
-                    ui.close();
-                }
+                create_items(ui, &mut actions);
                 if ui.button("Refresh").clicked() {
                     actions.push(PaneAction::Refresh);
                     ui.close();
@@ -509,54 +565,82 @@ fn keyboard<P: PathKey>(ui: &egui::Ui, pane: &mut Pane<P>, actions: &mut Vec<Pan
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn row_menu<P: PathKey>(
-    ui: &mut egui::Ui,
-    side: Side,
-    is_up: bool,
-    enter: Option<P>,
-    count: usize,
-    can_chmod: bool,
-    other_ready: bool,
-    actions: &mut Vec<PaneAction<P>>,
-    name: &str,
-) {
-    let mut push = |ui: &mut egui::Ui, a: PaneAction<P>| {
-        actions.push(a);
+fn create_items<P: PathKey>(ui: &mut egui::Ui, actions: &mut Vec<PaneAction<P>>) {
+    if ui.button("Create directory...").clicked() {
+        actions.push(PaneAction::Mkdir { enter: false });
         ui.close();
-    };
+    }
+    if ui.button("Create directory and enter it...").clicked() {
+        actions.push(PaneAction::Mkdir { enter: true });
+        ui.close();
+    }
+    if ui.button("Create new file...").clicked() {
+        actions.push(PaneAction::NewFile);
+        ui.close();
+    }
+}
+
+fn row_menu<P: PathKey>(ui: &mut egui::Ui, mc: MenuCtx, enter: Option<P>, actions: &mut Vec<PaneAction<P>>, name: &str) {
+    let MenuCtx { side, is_up, count, can_chmod, other_ready, connected } = mc;
     if is_up {
         if ui.button("Enter directory").clicked() {
-            push(ui, PaneAction::Up);
+            actions.push(PaneAction::Up);
+            ui.close();
         }
         ui.separator();
-        if ui.button("Create directory...").clicked() {
-            push(ui, PaneAction::Mkdir);
-        }
+        create_items(ui, actions);
         if ui.button("Refresh").clicked() {
-            push(ui, PaneAction::Refresh);
+            actions.push(PaneAction::Refresh);
+            ui.close();
         }
         return;
     }
+    let is_file = enter.is_none();
     let what = if side == Side::Local { "Upload" } else { "Download" };
     if ui.add_enabled(other_ready, egui::Button::new(what)).clicked() {
-        push(ui, PaneAction::Transfer { names: Vec::new(), start: true });
+        actions.push(PaneAction::Transfer { names: Vec::new(), start: true });
+        ui.close();
     }
     if ui.add_enabled(other_ready, egui::Button::new("Add files to queue")).clicked() {
-        push(ui, PaneAction::Transfer { names: Vec::new(), start: false });
+        actions.push(PaneAction::Transfer { names: Vec::new(), start: false });
+        ui.close();
     }
     if let Some(path) = enter.filter(|_| count == 1)
         && ui.button("Enter directory").clicked()
     {
-        push(ui, PaneAction::Navigate(path));
+        actions.push(PaneAction::Navigate(path));
+        ui.close();
+    }
+    if is_file && count == 1 {
+        match side {
+            Side::Local => {
+                if ui.button("Open").clicked() {
+                    actions.push(PaneAction::Open(name.to_string()));
+                    ui.close();
+                }
+                if ui.button("Edit").clicked() {
+                    actions.push(PaneAction::Edit(name.to_string()));
+                    ui.close();
+                }
+            }
+            Side::Remote => {
+                if ui.add_enabled(connected, egui::Button::new("View/Edit")).clicked() {
+                    actions.push(PaneAction::Edit(name.to_string()));
+                    ui.close();
+                }
+            }
+        }
     }
     ui.separator();
-    if ui.button("Create directory...").clicked() {
-        push(ui, PaneAction::Mkdir);
-    }
+    create_items(ui, actions);
     if ui.button("Refresh").clicked() {
-        push(ui, PaneAction::Refresh);
+        actions.push(PaneAction::Refresh);
+        ui.close();
     }
+    let mut push = |ui: &mut egui::Ui, a: PaneAction<P>| {
+        actions.push(a);
+        ui.close();
+    };
     ui.separator();
     if ui.add_enabled(count == 1, egui::Button::new("Rename")).clicked() {
         push(ui, PaneAction::Rename(name.to_string()));

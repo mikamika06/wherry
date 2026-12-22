@@ -23,6 +23,9 @@ pub enum Icon {
     Download,
     DropDown,
     Server,
+    Compare,
+    SyncBrowse,
+    Edit,
 }
 
 pub struct Palette {
@@ -202,6 +205,27 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, pal: &Palette) {
         }
         Icon::Process => {
             pen.poly(&[(4.0, 2.5), (13.5, 8.0), (4.0, 13.5)], pal.green, None);
+        }
+        Icon::Compare => {
+            pen.rect(1.0, 2.0, 7.0, 14.0, 1, pal.paper, Some((0.9, fg)));
+            pen.rect(9.0, 2.0, 15.0, 14.0, 1, pal.paper, Some((0.9, fg)));
+            pen.rect(2.2, 4.0, 5.8, 5.8, 0, pal.orange, None);
+            pen.rect(10.2, 7.0, 13.8, 8.8, 0, pal.green, None);
+            pen.rect(2.2, 10.0, 5.8, 11.8, 0, pal.red, None);
+            pen.rect(10.2, 10.0, 13.8, 11.8, 0, pal.red, None);
+        }
+        Icon::SyncBrowse => {
+            pen.rect(1.0, 4.5, 6.5, 12.5, 1, pal.folder, Some((0.8, pal.folder_edge)));
+            pen.rect(9.5, 4.5, 15.0, 12.5, 1, pal.folder, Some((0.8, pal.folder_edge)));
+            pen.line(&[(5.0, 2.5), (11.0, 2.5)], 1.2, pal.accent);
+            pen.head(pen.p(12.5, 2.5), vec2(1.0, 0.0), 2.2, pal.accent);
+            pen.line(&[(11.0, 14.5), (5.0, 14.5)], 1.2, pal.accent);
+            pen.head(pen.p(3.5, 14.5), vec2(-1.0, 0.0), 2.2, pal.accent);
+        }
+        Icon::Edit => {
+            pen.poly(&[(3.0, 1.0), (10.0, 1.0), (13.0, 4.0), (13.0, 15.0), (3.0, 15.0)], pal.paper, Some((0.9, fg)));
+            pen.line(&[(5.0, 12.0), (11.5, 5.5)], 2.2, pal.accent);
+            pen.poly(&[(4.0, 13.0), (4.6, 10.9), (6.1, 12.4)], fg, None);
         }
         Icon::Pause => {
             pen.rect(3.5, 2.5, 6.8, 13.5, 1, pal.orange, None);
