@@ -1,47 +1,67 @@
 # Wherry
 
-**FileZilla, rebuilt in Rust: SFTP, FTP, S3 and WebDAV in one binary under 15 MB. No installer offers, no Pro tier.**
+**FileZilla, rebuilt in Rust: uploads a 600-file website over SFTP 3.8 times faster. S3 and WebDAV included, free, in one 15 MB file.**
 
-![Wherry connects to a server over SFTP, a folder is dragged across, the queue fills and empties, then an S3 bucket opens in the same window](docs/demo.gif)
+![Wherry and FileZilla download the same 268 MB file over SFTP, started together on a link with a 100 ms round trip. Wherry finishes in 5.5 seconds, FileZilla in 9.0 seconds.](docs/race.gif)
 
-## Install
+<sub>Real time, not sped up. Both apps on one screen with default settings, downloading the same file from the same
+OpenSSH server through a link with a 100 ms round trip.</sub>
 
-- **Linux x86_64:** `curl -L https://github.com/mikamika06/wherry/releases/latest/download/wherry-linux-x86_64.tar.gz | tar xz && ./wherry-linux-x86_64/wherry`
-- **macOS:** download [Apple silicon](https://github.com/mikamika06/wherry/releases/latest/download/Wherry-macos-arm64.zip) or [Intel](https://github.com/mikamika06/wherry/releases/latest/download/Wherry-macos-x86_64.zip), unzip, and move `Wherry.app` to Applications. The app is not notarized, so clear the download flag once: `xattr -d com.apple.quarantine /Applications/Wherry.app`
-- **Windows x64:** download [wherry-windows-x86_64.zip](https://github.com/mikamika06/wherry/releases/latest/download/wherry-windows-x86_64.zip), unzip, and run `wherry-windows-x86_64\wherry.exe`.
+| Same machine, same OpenSSH server, default settings | Wherry | FileZilla 3.66.5 |
+|---|---|---|
+| Upload a website: 600 files in 613 folders, 105 MB, 100 ms round trip | **154 s** | 591 s |
+| Download a website of the same shape, 91 MB, 100 ms round trip | **95 s** | 676 s |
+| Download one 268 MB file, 100 ms round trip | **76 MB/s** | 38 MB/s |
+| Upload one 268 MB file, 100 ms round trip | 20 MB/s | 20 MB/s |
+| Upload one 1.07 GB file over loopback | **705 MB/s** | 355 MB/s |
+| Download one 1.07 GB file over loopback | **686 MB/s** | 503 MB/s |
+| What you install on Linux | one 15.2 MB file | 8 packages, 38.7 MB, on top of GTK 3 |
+
+<sub>Medians of 2 to 5 runs on one Linux machine. The defaults differ: Wherry moves 4 files at a time and checks each
+with SHA-256, FileZilla moves 2 and does not check. Set to 2 at a time, Wherry took 308 s for the website upload and
+204 s for the download. Both single-file uploads over 100 ms stop at the 20 MB/s that OpenSSH's 2 MiB window allows.
+Method and every run: [DESIGN.md](DESIGN.md#5-measured-against-filezilla).</sub>
+
+## Try it
+
+- **Linux x86_64:** `curl -L https://github.com/mikamika06/wherry/releases/latest/download/wherry-linux-x86_64.tar.gz | tar xz && ./wherry-linux-x86_64/wherry sftp://you@your-server`
+  (or the [.deb](https://github.com/mikamika06/wherry/releases/latest/download/wherry-linux-x86_64.deb); `./wherry-linux-x86_64/install.sh` adds a menu entry)
+- **macOS:** [Apple silicon](https://github.com/mikamika06/wherry/releases/latest/download/Wherry-macos-arm64.zip) or [Intel](https://github.com/mikamika06/wherry/releases/latest/download/Wherry-macos-x86_64.zip). Unzip, move `Wherry.app` to Applications, then clear the download flag once, because the app is not notarized: `xattr -d com.apple.quarantine /Applications/Wherry.app`
+- **Windows x64:** [wherry-windows-x86_64.zip](https://github.com/mikamika06/wherry/releases/latest/download/wherry-windows-x86_64.zip). Unzip and run `wherry.exe`.
 - **From source** (Rust 1.95 or newer): `cargo install --locked --git https://github.com/mikamika06/wherry wherry`
 
-## Why
+Already use FileZilla? On first start Wherry finds its `sitemanager.xml` and offers to bring your sites over, folders included.
 
-S3 and WebDAV come in the same free download as SFTP, FTP and FTPS. FileZilla sells those two protocols as FileZilla
-Pro. Wherry has no bundled offers, no sponsored update screens and no paid tier.
+## What a FileZilla user will find
 
-Measured on 22.12.2026; how is described in [DESIGN.md](DESIGN.md#5-measured-against-filezilla):
+![Wherry connected to two servers in two tabs, with directory comparison on: about.html exists only on the server and is marked](docs/main-window.png)
 
-- **One file, nothing else to install:** 14.9 MB on Linux, 10.1 MB on macOS and 11.0 MB on Windows. FileZilla 3.72.1 for macOS is a 42.8 MB app, and FileZilla on Ubuntu 24.04 installs 8 packages, 38.7 MB, on top of GTK.
-- **Opens fast:** its window is on screen in 248 ms on Linux, where FileZilla takes 340 ms (median of 5 warm starts). On a busy Mac the two take 645 ms and 1,127 ms (median of 11).
-- **Fast SFTP that checks its work:** on Linux, a 1 GiB upload over loopback runs at 735 MB/s against 407 MB/s for FileZilla. Downloads are level at 710 against 680 MB/s (medians of 3 runs). Wherry then verifies each file by SHA-256 when the server allows it, or by size when it doesn't.
-- **Survives broken connections:** the tests cut the connection twice in the middle of uploading and downloading trees of up to 1,203 files, over SFTP, S3, WebDAV and FTPS. Every file arrives byte-identical, and interrupted files resume where the protocol allows instead of starting over.
-
-## What it does
-
-- Local and remote panes, each with a folder tree and a file list. Columns sort, and files drag between the panes or in from the file manager.
-- A quickconnect bar that takes URLs (`sftp://`, `ftp://`, `ftpes://`, `ftps://`, `s3://`, `dav://`, `davs://`) and remembers them, plus a message log.
-- **Queue:** Queued, Failed and Successful tabs; 4 parallel transfers by default; recursive folders; speed and ETA; pause, retry and a transfer log file.
+- **The same window:** local and remote panes with folder trees, the quickconnect bar, the message log and the queue with its Queued, Failed and Successful tabs. Menus show their shortcuts.
+- **Tabs** for several servers at once (Ctrl+T, Ctrl+W, Ctrl+Tab; Cmd on a Mac).
+- **View/Edit:** open a remote file in your editor and Wherry uploads it each time you save.
+- **Directory comparison** by size or date, **synchronized browsing**, **filename filters**, and speed limits for each direction.
 - **When a file already exists:** overwrite, overwrite if newer, overwrite if the size differs, resume, rename or skip, once or for the rest of the queue.
-- **SFTP:**
-  - password, keyboard-interactive, OpenSSH and PEM key files, and ssh-agent;
-  - host keys are checked against `known_hosts`, with a prompt when a key is new or has changed.
-- **FTP and FTPS:** explicit and implicit TLS, passive and active mode, TLS session reuse for data connections.
-- **S3 and S3-compatible stores:** endpoint, region, and path-style or virtual-host addressing. Multipart uploads resume after a break.
-- **WebDAV** over HTTP and HTTPS, with Basic and Digest authentication.
-- **Site Manager:**
-  - sites in folders, and import of FileZilla's `sitemanager.xml`;
-  - passwords go to the macOS Keychain, the Windows Credential Manager or the Secret Service on Linux, never into the site file.
+- **Checks its work:** each file is verified by SHA-256 when the server allows it, or by size when it doesn't. Broken connections resume where the protocol allows instead of starting over.
+- **Protocols:**
+  - SFTP with passwords, keyboard-interactive, OpenSSH and PEM keys, and ssh-agent; host keys are checked against `known_hosts`;
+  - FTP and FTPS, explicit and implicit TLS, passive and active;
+  - S3 and S3-compatible stores (endpoint, region, path or virtual-host style), with multipart uploads that resume;
+  - WebDAV over HTTP and HTTPS, Basic and Digest.
+- **Site Manager** with folders. Passwords go to the macOS Keychain, the Windows Credential Manager or the Secret Service. On Linux without a keyring they go to a file locked with a master password, never into the site file.
 
-| Site Manager | Queue during a transfer |
-|---|---|
-| ![Site Manager](docs/site-manager.png) | ![Queue](docs/queue.png) |
+## Why not FileZilla, or Cyberduck?
+
+FileZilla sells S3 and WebDAV as FileZilla Pro. Cyberduck is free and does S3 and WebDAV, but on Linux it has only
+its command line. Wherry is one free file with all four protocols on Linux, macOS and Windows: no bundled offers, no sponsored
+update screens and no paid tier.
+
+## Not yet
+
+- PuTTY `.ppk` keys (convert them with `puttygen key.ppk -O private-openssh`).
+- Bookmarks, remote search, proxies, FXP and translations.
+- Dragging files out of the window into Finder or Explorer (dragging in works).
+- Signed builds: the macOS app is signed ad hoc and the Windows build is unsigned, so SmartScreen will warn.
+- Tested against OpenSSH, vsftpd, pyftpdlib, MinIO, rclone and wsgidav. Other servers have their quirks; please open an issue when one misbehaves.
 
 ## Build and test
 

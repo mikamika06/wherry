@@ -324,6 +324,15 @@ numbers in the README come from outside the process (from `exec` until the windo
 with the final build, on machines under load, side by side with FileZilla; the method is in the top-level `DESIGN.md`,
 section 5.
 
+## Threads
+
+The tokio runtime has 2 to 8 workers named `wherry-io` (the machine's parallelism, clamped); its blocking pool uses the
+same name. On the 128-core Linux machine under Xvfb, an idle connected window had 75 threads on 23.12.2026: 8
+`wherry-io`, 1 `wherry:disk`, 32 `llvmpipe-N` (Mesa's software OpenGL) and 34 unnamed threads parked in `futex_wait`.
+Started with `LP_NUM_THREADS=2` (llvmpipe's thread count), a fresh window had 17: 10 `wherry-io`, 1 `wherry:disk`, 2
+`llvmpipe-N` and 4 unnamed. So about 60 of the 75 come from Mesa's software renderer, which a machine with a hardware
+OpenGL driver does not load.
+
 ## Binary size
 
 Release builds (`cargo build -p wherry --release`: `opt-level = "s"`, fat LTO, one codegen unit, stripped), 23.12.2026:

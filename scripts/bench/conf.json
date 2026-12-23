@@ -1,10 +1,10 @@
 {
   "display": ":307",
   "data": "/dev/shm/wherry-bench",
-  "work": "/work/ziprs/bench",
-  "out": "/work/ziprs/bench/out",
-  "agent": "/work/ziprs/bench/run/agent.sock",
-  "wherry": "/work/ziprs/bench/bin/wherry-main",
+  "work": "/tmp/wherry-bench",
+  "out": "/tmp/wherry-bench/out",
+  "agent": "/tmp/wherry-bench/run/agent.sock",
+  "wherry": "target/release/wherry",
   "port": 42950,
   "wan_port": 42953,
   "settle": {
