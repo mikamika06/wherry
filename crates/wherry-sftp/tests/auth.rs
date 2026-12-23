@@ -187,6 +187,13 @@ async fn connection_refused_and_timeout() {
     let err = wherry_sftp::connect(&site, &t.ctx).await.err().unwrap();
     assert!(matches!(err, Error::Connection(_)), "{err:?}");
     assert!(err.is_retryable());
+    let errors = t.ctx.log.since(0).into_iter().filter(|l| l.level == wherry_core::LogLevel::Error).count();
+    assert_eq!(errors, 0, "the caller logs the failure once; the connector must not log it too");
+    let plain = err.plain();
+    assert!(
+        plain.starts_with(&format!("could not connect to 127.0.0.1:{port}: the server refused the connection")),
+        "{plain}"
+    );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let mut t = ctx_with(AutoPrompter::reject_all(), &[]);
     t.ctx.timeout = std::time::Duration::from_millis(500);

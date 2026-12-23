@@ -211,11 +211,7 @@ pub async fn connect(site: &Site, ctx: &ConnectCtx) -> Result<Box<dyn Backend>> 
     let limit = if ctx.timeout.is_zero() { Duration::from_secs(20) } else { ctx.timeout };
     match clock.clone().deadline(limit, establish(site, ctx, host.clone(), port, clock)).await {
         Some(r) => r,
-        None => {
-            let e = Error::Timeout(format!("connecting to {host}:{port} took longer than {} s", limit.as_secs()));
-            ctx.log.error(&ctx.source, e.to_string());
-            Err(e)
-        }
+        None => Err(Error::Timeout(format!("connecting to {host}:{port} took longer than {} s", limit.as_secs()))),
     }
 }
 
@@ -226,11 +222,7 @@ async fn establish(
     port: u16,
     clock: Arc<PromptClock>,
 ) -> Result<Box<dyn Backend>> {
-    let result = establish_inner(site, ctx, host, port, clock).await;
-    if let Err(e) = &result {
-        ctx.log.error(&ctx.source, e.to_string());
-    }
-    result
+    establish_inner(site, ctx, host, port, clock).await
 }
 
 async fn establish_inner(

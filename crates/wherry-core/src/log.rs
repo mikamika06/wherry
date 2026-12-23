@@ -89,7 +89,10 @@ impl Log {
     }
 
     pub fn push(&self, level: LogLevel, source: &str, text: impl Into<String>) {
-        let text = text.into();
+        let mut text = text.into();
+        if level == LogLevel::Error {
+            text = crate::error::humanize(&text);
+        }
         let notify;
         {
             let mut g = self.inner.lock().unwrap();

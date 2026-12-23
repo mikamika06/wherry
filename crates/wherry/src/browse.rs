@@ -218,8 +218,8 @@ impl Worker {
             Err(e) => {
                 let cancelled = matches!(e, Error::Cancelled);
                 let auth = matches!(e, Error::Auth(_));
-                let message = if cancelled { "Connection attempt cancelled".to_string() } else { e.to_string() };
-                self.ctx.log.error(self.src(), format!("Could not connect: {message}"));
+                let message = if cancelled { "Connection attempt cancelled".to_string() } else { e.plain() };
+                self.ctx.log.error(self.src(), connect_failure_line(&message));
                 (self.sink)(BrowseEvent::ConnectFailed { session, message, auth, cancelled });
             }
         }
@@ -249,7 +249,7 @@ impl Worker {
                 }
                 Err(e) => {
                     let cancelled = matches!(e, Error::Cancelled);
-                    let message = if cancelled { "Cancelled".to_string() } else { e.to_string() };
+                    let message = if cancelled { "Cancelled".to_string() } else { e.plain() };
                     self.ctx.log.error(self.src(), format!("Could not reconnect: {message}"));
                     (self.sink)(BrowseEvent::Lost { session, message: message.clone() });
                     (self.sink)(BrowseEvent::Done { session, op, result: Err(OpError { message, cancelled }) });
@@ -273,16 +273,29 @@ impl Worker {
                     if cancelled {
                         self.ctx.log.error(&src, "Operation cancelled by user");
                     } else {
-                        self.ctx.log.error(&src, format!("Connection lost: {e}"));
-                        (self.sink)(BrowseEvent::Lost { session, message: e.to_string() });
+                        self.ctx.log.error(&src, format!("Connection lost: {}", e.plain()));
+                        (self.sink)(BrowseEvent::Lost { session, message: e.plain() });
                     }
                 } else {
-                    self.ctx.log.error(&src, format!("{} failed: {e}", op.describe()));
+                    self.ctx.log.error(&src, format!("{} failed: {}", op.describe(), e.plain()));
                 }
-                Err(OpError { message: if cancelled { "Cancelled".to_string() } else { e.to_string() }, cancelled })
+                Err(OpError { message: if cancelled { "Cancelled".to_string() } else { e.plain() }, cancelled })
             }
         };
         (self.sink)(BrowseEvent::Done { session, op, result });
+    }
+}
+
+pub fn connect_failure_line(message: &str) -> String {
+    let lower = message.to_ascii_lowercase();
+    if lower.starts_with("could not connect") {
+        let mut c = message.chars();
+        match c.next() {
+            Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            None => String::new(),
+        }
+    } else {
+        format!("Could not connect: {message}")
     }
 }
 
@@ -359,6 +372,22 @@ mod tests {
     use tokio::io::{AsyncRead, AsyncWrite};
     use wherry_core::local::LocalBackend;
     use wherry_core::{Checksum, ProgressFn, Protocol, Result};
+
+    #[test]
+    fn connect_failures_read_as_one_plain_line() {
+        let e = Error::Connection("could not connect to 127.0.0.1:42999: Connection refused (os error 111)".into());
+        assert_eq!(
+            connect_failure_line(&e.plain()),
+            "Could not connect to 127.0.0.1:42999: the server refused the connection"
+        );
+        assert_eq!(
+            connect_failure_line("authentication failed: wrong password"),
+            "Could not connect: authentication failed: wrong password"
+        );
+        let text = crate::app::connect_failure_text(&e.plain());
+        assert!(text.ends_with("Check the host name and port, and that the server is running."), "{text}");
+        assert!(!text.contains("os error"));
+    }
 
     #[test]
     fn cancel_token_wakes_waiters() {

@@ -106,7 +106,7 @@ async fn sftp_pair_under_limit(direction: Direction) {
     }
     let start = Instant::now();
     let ids = e.enqueue_many(reqs);
-    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    tokio::time::sleep(Duration::from_millis(2_600)).await;
     let mid = e.snapshot().speed_bps;
     tokio::time::timeout(Duration::from_secs(60), e.wait_idle()).await.expect("transfers did not finish");
     let total = start.elapsed().as_secs_f64();

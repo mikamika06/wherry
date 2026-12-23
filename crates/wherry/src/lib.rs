@@ -7,6 +7,7 @@ pub mod connect;
 pub mod dev;
 pub mod dialogs;
 pub mod edit;
+pub mod firstrun;
 pub mod fmt;
 pub mod icons;
 pub mod localfs;

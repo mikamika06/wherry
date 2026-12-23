@@ -29,6 +29,10 @@ pub fn one_line(text: &str) -> String {
     out
 }
 
+pub fn whole_rows_height(avail: f32, row_h: f32) -> f32 {
+    ((avail / row_h).floor() * row_h).max(row_h)
+}
+
 pub fn line_text(l: &LogLine) -> String {
     format!("{}\t{}:\t{}", fmt::clock(l.time), l.level.label(), l.text)
 }
@@ -76,11 +80,13 @@ impl LogUi {
         let sel_fill = theme::selected_row(ui.visuals(), focused);
         let mut click: Option<(usize, bool)> = None;
         let mut action: Option<&'static str> = None;
-        egui::ScrollArea::both().id_salt("message_log").auto_shrink([false, false]).stick_to_bottom(true).show_rows(
-            ui,
-            row_h,
-            n,
-            |ui, range| {
+        let whole_rows = whole_rows_height(ui.available_height(), row_h);
+        egui::ScrollArea::both()
+            .id_salt("message_log")
+            .auto_shrink([false, false])
+            .max_height(whole_rows)
+            .stick_to_bottom(true)
+            .show_rows(ui, row_h, n, |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for i in range {
                     let l = &self.lines[i];
@@ -119,8 +125,7 @@ impl LogUi {
                         }
                     });
                 }
-            },
-        );
+            });
         let rest = ui.available_rect_before_wrap();
         if rest.height() > 1.0 {
             let resp = ui.allocate_rect(rest, Sense::click());

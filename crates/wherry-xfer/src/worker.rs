@@ -208,7 +208,7 @@ async fn run_file(inner: &Arc<Inner>, id: JobId, epoch: u64) {
                     let still = inner.with_state(|s, fx| {
                         let Some(j) = s.current(id, epoch) else { return false };
                         j.view.attempts = attempts;
-                        j.view.error = Some(e.to_string());
+                        j.view.error = Some(e.plain());
                         j.view.state = JobState::Connecting;
                         fx.changed = true;
                         true

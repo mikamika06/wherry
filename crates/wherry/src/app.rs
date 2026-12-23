@@ -110,6 +110,7 @@ pub struct WherryApp {
     pub(crate) comparing: bool,
     pub(crate) edits: crate::edit::Edits,
     pub(crate) quit_confirmed: bool,
+    pub(crate) import_offer: Option<crate::firstrun::ImportOffer>,
 }
 
 impl WherryApp {
@@ -228,7 +229,11 @@ impl WherryApp {
             comparing: false,
             edits: crate::edit::Edits::new(std::env::temp_dir().join(format!("wherry-edit-{}", std::process::id()))),
             quit_confirmed: false,
+            import_offer: None,
         };
+        if app.store.sites.is_empty() && !app.settings.import_offer_dismissed && !dev_mode {
+            app.import_offer = crate::firstrun::find_offer(&crate::sites::filezilla_default_paths());
+        }
         let start_dir = args
             .local
             .clone()
@@ -418,7 +423,7 @@ impl WherryApp {
                     self.prompter.forget_secrets(&s.display_name());
                 }
                 if !cancelled {
-                    self.error("Connection failed", format!("Could not connect to the server:\n\n{message}"));
+                    self.error("Connection failed", connect_failure_text(&message));
                 }
             }
             BrowseEvent::Lost { message, .. } => {
@@ -943,4 +948,19 @@ impl WherryApp {
             rt.shutdown_timeout(Duration::from_millis(500));
         }
     }
+}
+
+pub(crate) fn connect_failure_text(message: &str) -> String {
+    let line = crate::browse::connect_failure_line(message);
+    let lower = message.to_ascii_lowercase();
+    let hint = if lower.contains("refused the connection") {
+        "\n\nCheck the host name and port, and that the server is running."
+    } else if lower.contains("host name was not found") || lower.contains("could not be looked up") {
+        "\n\nCheck the spelling of the host name and your network connection."
+    } else if lower.contains("timed out") {
+        "\n\nThe server did not answer. Check the host, the port and any firewall in between."
+    } else {
+        ""
+    };
+    format!("{line}{hint}")
 }

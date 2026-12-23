@@ -135,6 +135,7 @@ pub struct Settings {
     pub editor: String,
     pub compare_mode: crate::compare::CompareMode,
     pub compare_hide_identical: bool,
+    pub import_offer_dismissed: bool,
 }
 
 impl Default for Settings {
@@ -156,6 +157,7 @@ impl Default for Settings {
             editor: String::new(),
             compare_mode: crate::compare::CompareMode::default(),
             compare_hide_identical: false,
+            import_offer_dismissed: false,
         }
     }
 }

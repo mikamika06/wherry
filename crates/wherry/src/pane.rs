@@ -705,7 +705,7 @@ pub fn tree_widget<P: PathKey>(
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut area = egui::ScrollArea::both().id_salt(("tree", pane.side)).auto_shrink([false, false]);
     if let (true, Some(i)) = (scroll_to_cwd, cwd_index) {
-        area = area.vertical_scroll_offset(tree_offset_for(i, full.height()));
+        area = area.vertical_scroll_offset(tree_offset_for(i, full.height(), flat.len()));
     }
     let out = area.show_rows(ui, ROW_H, flat.len(), |ui, range| {
         for idx in range {
@@ -790,8 +790,10 @@ pub fn tree_widget<P: PathKey>(
 
 const TREE_SCROLL_TRIES: u8 = 8;
 
-fn tree_offset_for(index: usize, visible: f32) -> f32 {
-    (index as f32 * ROW_H - visible / 2.0 + ROW_H).max(0.0)
+fn tree_offset_for(index: usize, visible: f32, rows: usize) -> f32 {
+    let centered = index as f32 * ROW_H - visible / 2.0 + ROW_H;
+    let last = ((rows as f32 * ROW_H - visible) / ROW_H).floor().max(0.0);
+    (centered / ROW_H).round().clamp(0.0, last) * ROW_H
 }
 
 fn root_of<P: PathKey>(p: &P) -> P {
@@ -802,5 +804,20 @@ pub fn dir_ref_display(d: &DirRef) -> String {
     match d {
         DirRef::Local(p) => p.display().to_string(),
         DirRef::Remote(s) => s.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revealing_a_tree_row_starts_on_a_whole_row() {
+        for (index, visible, rows) in [(4, 90.0, 40), (17, 133.0, 60), (2, 300.0, 5), (55, 97.0, 56)] {
+            let off = tree_offset_for(index, visible, rows);
+            assert_eq!(off % ROW_H, 0.0, "offset {off} for row {index}");
+            assert!(off >= 0.0);
+            assert!(index as f32 * ROW_H >= off && (index as f32 + 1.0) * ROW_H <= off + visible.max(ROW_H) + ROW_H);
+        }
     }
 }

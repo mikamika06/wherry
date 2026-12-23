@@ -34,6 +34,7 @@ impl eframe::App for WherryApp {
         self.menu_bar(ui);
         self.toolbar(ui);
         self.quickconnect_bar(ui);
+        self.import_banner(ui);
         self.status_bar(ui);
         let body_h = ui.available_height();
         if self.settings.show_queue {
