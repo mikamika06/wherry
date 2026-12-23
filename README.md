@@ -1,6 +1,6 @@
-# Wherry
+# Wherry, a FileZilla alternative for SFTP, FTP, S3 and WebDAV
 
-**FileZilla, rebuilt in Rust: uploads a 600-file website over SFTP 3.8 times faster. S3 and WebDAV included, free, in one 15 MB file.**
+**FileZilla, rebuilt in Rust: uploads a 600-file website over SFTP 3.8 times faster. S3 and WebDAV included, free, in one 15 MB file.** Wherry is a two-pane file transfer client for Linux, macOS and Windows, so it is also a WinSCP-style client on a Mac or a Linux desktop, where WinSCP does not run.
 
 ![Wherry and FileZilla download the same 268 MB file over SFTP, started together on a link with a 100 ms round trip. Wherry finishes in 5.5 seconds, FileZilla in 9.0 seconds.](docs/race.gif)
 
@@ -49,10 +49,10 @@ Already use FileZilla? On first start Wherry finds its `sitemanager.xml` and off
   - WebDAV over HTTP and HTTPS, Basic and Digest.
 - **Site Manager** with folders. Passwords go to the macOS Keychain, the Windows Credential Manager or the Secret Service. On Linux without a keyring they go to a file locked with a master password, never into the site file.
 
-## Why not FileZilla, or Cyberduck?
+## Why not FileZilla, Cyberduck or WinSCP?
 
 FileZilla sells S3 and WebDAV as FileZilla Pro. Cyberduck is free and does S3 and WebDAV, but on Linux it has only
-its command line. Wherry is one free file with all four protocols on Linux, macOS and Windows: no bundled offers, no sponsored
+its command line. WinSCP runs only on Windows. Wherry is one free file with all four protocols on Linux, macOS and Windows: no bundled offers, no sponsored
 update screens and no paid tier.
 
 ## Not yet
