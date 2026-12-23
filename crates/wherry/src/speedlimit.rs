@@ -11,9 +11,9 @@ use crate::settings::Settings;
 pub const MAX_KIB: u64 = 10_000_000;
 
 pub fn format_kib(kib: u64) -> String {
-    if kib >= 1024 && kib % 1024 == 0 {
+    if kib >= 1024 && kib.is_multiple_of(1024) {
         format!("{} MiB/s", fmt::thousands(kib / 1024))
-    } else if kib >= 1024 && (kib * 10) % 1024 == 0 {
+    } else if kib >= 1024 && (kib * 10).is_multiple_of(1024) {
         format!("{:.1} MiB/s", kib as f64 / 1024.0)
     } else {
         format!("{} KiB/s", fmt::thousands(kib))
@@ -58,10 +58,7 @@ pub(crate) fn settings_rows(ui: &mut egui::Ui, s: &mut Settings) {
     ui.end_row();
     let on = s.speed_limits;
     ui.add_enabled(on, egui::Label::new("Download limit:"));
-    ui.add_enabled(
-        on,
-        egui::DragValue::new(&mut s.download_limit_kib).range(0..=MAX_KIB).speed(8.0).suffix(" KiB/s"),
-    );
+    ui.add_enabled(on, egui::DragValue::new(&mut s.download_limit_kib).range(0..=MAX_KIB).speed(8.0).suffix(" KiB/s"));
     ui.end_row();
     ui.add_enabled(on, egui::Label::new("Upload limit:"));
     ui.add_enabled(on, egui::DragValue::new(&mut s.upload_limit_kib).range(0..=MAX_KIB).speed(8.0).suffix(" KiB/s"));
@@ -125,7 +122,8 @@ impl WherryApp {
             if resp.hovered() {
                 ui.painter().rect_filled(rect, CornerRadius::same(3), v.widgets.hovered.weak_bg_fill);
             }
-            let icon_rect = Rect::from_center_size(pos2(rect.left() + 4.0 + icon / 2.0, rect.center().y), vec2(icon, icon));
+            let icon_rect =
+                Rect::from_center_size(pos2(rect.left() + 4.0 + icon / 2.0, rect.center().y), vec2(icon, icon));
             paint_gauge(ui.painter(), icon_rect, icon_color, on);
             let text_pos = pos2(icon_rect.right() + 5.0, rect.center().y - galley.size().y / 2.0);
             ui.painter().galley(text_pos, galley, color);

@@ -52,7 +52,9 @@ async fn two_parallel_jobs(direction: Direction) {
     let total = start.elapsed().as_secs_f64();
     let expected = 2.0 * size as f64 / MIB as f64 - BURST_SECS;
     let finish: Vec<f64> = ids.iter().map(|&id| finished_after(&env, id, t0)).collect();
-    println!("{direction:?}: expected {expected:.2} s, took {total:.2} s, jobs done at {finish:?}, speed at 2.1 s {mid:.0} B/s");
+    println!(
+        "{direction:?}: expected {expected:.2} s, took {total:.2} s, jobs done at {finish:?}, speed at 2.1 s {mid:.0} B/s"
+    );
     assert!(total >= expected - 0.05, "faster than the limit: {total:.2} s < {expected:.2} s");
     assert!(total <= expected * 1.15 + 0.3, "too slow: {total:.2} s for {expected:.2} s");
     for f in &finish {
@@ -87,7 +89,9 @@ async fn raising_the_limit_mid_transfer_speeds_it_up() {
     env.idle().await;
     let total = start.elapsed().as_secs_f64();
     let rest = (4 * MIB - before.min(4 * MIB)) as f64 / (4 * MIB) as f64;
-    println!("raised after 1 s at {before} bytes, finished at {total:.2} s (remaining part {rest:.2} s at the new limit)");
+    println!(
+        "raised after 1 s at {before} bytes, finished at {total:.2} s (remaining part {rest:.2} s at the new limit)"
+    );
     assert!(before < 700 * KIB, "{before} bytes after 1 s at 512 KiB/s");
     assert!(total < 1.0 + rest + 0.6, "{total:.2} s");
     assert_eq!(env.job(id).state, JobState::Done);

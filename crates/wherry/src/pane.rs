@@ -291,6 +291,7 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
     let cursor_stroke = Stroke::new(1.0, ui.visuals().selection.stroke.color.gamma_multiply(0.8));
     egui::ScrollArea::horizontal().id_salt(("filelist_h", side)).auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width((ui.available_width() - 4.0).max(0.0));
+        let dark = ui.visuals().dark_mode;
         let mut table = TableBuilder::new(ui)
             .id_salt(("filelist", side))
             .striped(false)
@@ -320,7 +321,6 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
         let rows = &pane.rows;
         let sel = &pane.sel;
         let marks = &pane.marks;
-        let dark = ui.visuals().dark_mode;
         table
             .header(ROW_H + 2.0, |mut h| {
                 for c in cols {
@@ -357,48 +357,48 @@ pub fn list_widget<P: PathKey>(ui: &mut egui::Ui, pane: &mut Pane<P>, lc: ListCt
                                 ui.painter().rect_filled(r, CornerRadius::ZERO, t);
                             }
                             match c {
-                            SortColumn::Name => {
-                                let icon = match r {
-                                    None => Icon::FolderUp,
-                                    Some(r) if r.is_dir() => Icon::Folder,
-                                    Some(r) if r.entry.is_link => Icon::FileLink,
-                                    Some(_) => Icon::File,
-                                };
-                                let (ir, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-                                icons::paint(ui.painter(), ir, icon, &pal);
-                                ui.add(egui::Label::new(name.as_str()).truncate());
-                            }
-                            SortColumn::Size => {
-                                if let Some(r) = r {
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.add_space(4.0);
-                                        ui.label(&r.size_text);
-                                    });
+                                SortColumn::Name => {
+                                    let icon = match r {
+                                        None => Icon::FolderUp,
+                                        Some(r) if r.is_dir() => Icon::Folder,
+                                        Some(r) if r.entry.is_link => Icon::FileLink,
+                                        Some(_) => Icon::File,
+                                    };
+                                    let (ir, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                                    icons::paint(ui.painter(), ir, icon, &pal);
+                                    ui.add(egui::Label::new(name.as_str()).truncate());
                                 }
-                            }
-                            SortColumn::Type => {
-                                if let Some(r) = r {
-                                    ui.add(egui::Label::new(&r.type_text).truncate());
+                                SortColumn::Size => {
+                                    if let Some(r) = r {
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            ui.add_space(4.0);
+                                            ui.label(&r.size_text);
+                                        });
+                                    }
                                 }
-                            }
-                            SortColumn::Modified => {
-                                if let Some(r) = r {
-                                    ui.add(egui::Label::new(&r.modified_text).truncate());
+                                SortColumn::Type => {
+                                    if let Some(r) = r {
+                                        ui.add(egui::Label::new(&r.type_text).truncate());
+                                    }
                                 }
-                            }
-                            SortColumn::Permissions => {
-                                if let Some(r) = r {
-                                    ui.add(
-                                        egui::Label::new(RichText::new(&r.perms_text).monospace().size(12.0))
-                                            .truncate(),
-                                    );
+                                SortColumn::Modified => {
+                                    if let Some(r) = r {
+                                        ui.add(egui::Label::new(&r.modified_text).truncate());
+                                    }
                                 }
-                            }
-                            SortColumn::Owner => {
-                                if let Some(r) = r {
-                                    ui.add(egui::Label::new(&r.owner_text).truncate());
+                                SortColumn::Permissions => {
+                                    if let Some(r) = r {
+                                        ui.add(
+                                            egui::Label::new(RichText::new(&r.perms_text).monospace().size(12.0))
+                                                .truncate(),
+                                        );
+                                    }
                                 }
-                            }
+                                SortColumn::Owner => {
+                                    if let Some(r) = r {
+                                        ui.add(egui::Label::new(&r.owner_text).truncate());
+                                    }
+                                }
                             }
                         });
                     }
@@ -580,7 +580,13 @@ fn create_items<P: PathKey>(ui: &mut egui::Ui, actions: &mut Vec<PaneAction<P>>)
     }
 }
 
-fn row_menu<P: PathKey>(ui: &mut egui::Ui, mc: MenuCtx, enter: Option<P>, actions: &mut Vec<PaneAction<P>>, name: &str) {
+fn row_menu<P: PathKey>(
+    ui: &mut egui::Ui,
+    mc: MenuCtx,
+    enter: Option<P>,
+    actions: &mut Vec<PaneAction<P>>,
+    name: &str,
+) {
     let MenuCtx { side, is_up, count, can_chmod, other_ready, connected } = mc;
     if is_up {
         if ui.button("Enter directory").clicked() {

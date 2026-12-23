@@ -226,9 +226,7 @@ impl WherryApp {
             compare_seen: None,
             comparison: None,
             comparing: false,
-            edits: crate::edit::Edits::new(
-                std::env::temp_dir().join(format!("wherry-edit-{}", std::process::id())),
-            ),
+            edits: crate::edit::Edits::new(std::env::temp_dir().join(format!("wherry-edit-{}", std::process::id()))),
             quit_confirmed: false,
         };
         let start_dir = args

@@ -408,14 +408,14 @@ impl WherryApp {
         let mut upload = None;
         let mut reopen = None;
         let mut stop = None;
-        egui::Window::new("Files being edited")
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(560.0)
-            .show(ctx, |ui| {
+        egui::Window::new("Files being edited").open(&mut open).collapsible(false).default_width(560.0).show(
+            ctx,
+            |ui| {
                 if self.edits.files.is_empty() {
-                    ui.label(RichText::new("No files are being edited. Right-click a remote file and choose View/Edit.")
-                        .color(ui.visuals().weak_text_color()));
+                    ui.label(
+                        RichText::new("No files are being edited. Right-click a remote file and choose View/Edit.")
+                            .color(ui.visuals().weak_text_color()),
+                    );
                     return;
                 }
                 egui::Grid::new("edits_grid").num_columns(4).spacing([12.0, 6.0]).striped(true).show(ui, |ui| {
@@ -445,7 +445,8 @@ impl WherryApp {
                         ui.end_row();
                     }
                 });
-            });
+            },
+        );
         self.edits.window_open = open;
         if let Some(id) = upload {
             self.upload_edit(id);
@@ -535,10 +536,10 @@ mod tests {
     #[test]
     fn split_command_handles_quotes() {
         assert_eq!(split_command("code --wait"), vec!["code", "--wait"]);
-        assert_eq!(split_command("\"C:\\Program Files\\Notepad++\\notepad++.exe\" -multiInst"), vec![
-            "C:\\Program Files\\Notepad++\\notepad++.exe",
-            "-multiInst"
-        ]);
+        assert_eq!(
+            split_command("\"C:\\Program Files\\Notepad++\\notepad++.exe\" -multiInst"),
+            vec!["C:\\Program Files\\Notepad++\\notepad++.exe", "-multiInst"]
+        );
         assert_eq!(split_command("  gedit  "), vec!["gedit"]);
         assert!(split_command("   ").is_empty());
     }

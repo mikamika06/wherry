@@ -145,7 +145,11 @@ impl WherryApp {
                             ui.close();
                         }
                         let n = self.edits.files.len();
-                        let label = if n == 0 { "Files being edited...".to_string() } else { format!("Files being edited ({n})...") };
+                        let label = if n == 0 {
+                            "Files being edited...".to_string()
+                        } else {
+                            format!("Files being edited ({n})...")
+                        };
                         if ui.button(label).clicked() {
                             self.edits.window_open = true;
                             ui.close();
@@ -190,7 +194,9 @@ impl WherryApp {
                                 )
                                 .changed();
                             ui.separator();
-                            c |= ui.checkbox(&mut self.settings.compare_hide_identical, "Hide identical files").changed();
+                            c |= ui
+                                .checkbox(&mut self.settings.compare_hide_identical, "Hide identical files")
+                                .changed();
                             if c {
                                 self.save_settings();
                             }
@@ -550,7 +556,8 @@ impl WherryApp {
                     if let Some(c) = self.comparison.as_ref().filter(|_| self.comparing) {
                         ui.separator();
                         let (lonely, newer, differs) = c.counts();
-                        let newer_label = if self.settings.compare_mode == CompareMode::Modified { "newer" } else { "" };
+                        let newer_label =
+                            if self.settings.compare_mode == CompareMode::Modified { "newer" } else { "" };
                         for (mark, n, label) in [
                             (Mark::Lonely, lonely, "only on one side"),
                             (Mark::Newer, newer, newer_label),
@@ -864,9 +871,8 @@ impl WherryApp {
         if self.modal_open() {
             return;
         }
-        let (f5, site, quit) = ctx.input_mut(|i| {
-            (i.key_pressed(Key::F5), i.consume_shortcut(&SC_SITES), i.consume_shortcut(&SC_QUIT))
-        });
+        let (f5, site, quit) =
+            ctx.input_mut(|i| (i.key_pressed(Key::F5), i.consume_shortcut(&SC_SITES), i.consume_shortcut(&SC_QUIT)));
         let (new_tab, close_tab, compare, sync, reconnect, disconnect) = ctx.input_mut(|i| {
             (
                 i.consume_shortcut(&SC_NEW_TAB),

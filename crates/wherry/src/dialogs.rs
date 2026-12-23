@@ -466,7 +466,8 @@ impl WherryApp {
                 ui.add_space(4.0);
                 ui.label("Some files you edited have changes that were not uploaded to the server. Quit anyway?");
                 ui.label(
-                    RichText::new("The local copies stay in the temporary folder.").color(ui.visuals().weak_text_color()),
+                    RichText::new("The local copies stay in the temporary folder.")
+                        .color(ui.visuals().weak_text_color()),
                 );
                 outcome = buttons(ui, "Quit", Some("Cancel"));
             }

@@ -113,7 +113,9 @@ async fn sftp_pair_under_limit(direction: Direction) {
     let snap = e.snapshot();
     let expected = 2.0 * size as f64 / limit as f64 - 0.1;
     let log: Vec<String> = e.log().since(0).iter().map(|l| l.text.clone()).collect();
-    println!("SFTP {direction:?} of 2 x 1.5 MiB under 1 MiB/s: {total:.2} s (expected {expected:.2} s), queue speed {mid:.0} B/s");
+    println!(
+        "SFTP {direction:?} of 2 x 1.5 MiB under 1 MiB/s: {total:.2} s (expected {expected:.2} s), queue speed {mid:.0} B/s"
+    );
     for id in &ids {
         let j = snap.successful.iter().find(|j| j.id == *id).unwrap_or_else(|| panic!("{:?}\n{log:#?}", snap.failed));
         assert_eq!(j.state, JobState::Done);
