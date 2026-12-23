@@ -39,7 +39,7 @@ impl Inner {
 
     pub(crate) fn with_state<R>(self: &Arc<Self>, f: impl FnOnce(&mut State, &mut Fx) -> R) -> R {
         let mut fx = Fx::default();
-        let r = {
+        let (r, flip) = {
             let mut s = self.lock();
             let r = f(&mut s, &mut fx);
             s.schedule(&mut fx);
@@ -47,13 +47,18 @@ impl Inner {
                 s.version += 1;
             }
             let idle = s.active == 0;
-            let was = *self.idle_tx.borrow();
-            if was != idle {
-                self.idle_tx.send_replace(idle);
+            if !idle && *self.idle_tx.borrow() {
+                self.idle_tx.send_replace(false);
             }
-            r
+            (r, idle && !*self.idle_tx.borrow())
         };
         self.apply(fx);
+        if flip {
+            let s = self.lock();
+            if s.active == 0 && !*self.idle_tx.borrow() {
+                self.idle_tx.send_replace(true);
+            }
+        }
         r
     }
 

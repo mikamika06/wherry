@@ -125,6 +125,38 @@ async fn every_backend_operation_openssh() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "needs the OpenSSH sshd from /usr/sbin/sshd, which Windows lacks")]
+async fn many_directories_are_listed_in_one_go_and_in_order() {
+    let s = Sshd::start();
+    let mut b = connect_sshd(&s).await;
+    let base = remote(&s.data);
+    let mut dirs = Vec::new();
+    for i in 0..40 {
+        let d = s.data.join(format!("page-{i:02}"));
+        std::fs::create_dir(&d).unwrap();
+        for j in 0..i % 3 {
+            std::fs::write(d.join(format!("f{j}.html")), b"x").unwrap();
+        }
+        dirs.push(format!("{base}/page-{i:02}"));
+    }
+    dirs.insert(7, format!("{base}/missing"));
+    let got = b.list_many(&dirs).await;
+    assert_eq!(got.len(), dirs.len());
+    for (k, r) in got.iter().enumerate() {
+        if k == 7 {
+            assert!(r.as_ref().is_err_and(|e| e.is_not_found()), "{r:?}");
+            continue;
+        }
+        let i = if k < 7 { k } else { k - 1 };
+        let mut names: Vec<String> = r.as_ref().unwrap().iter().map(|e| e.name.clone()).collect();
+        names.sort();
+        let want: Vec<String> = (0..i % 3).map(|j| format!("f{j}.html")).collect();
+        assert_eq!(names, want, "{}", dirs[k]);
+    }
+    b.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn every_backend_operation_asyncssh() {
     let s = AsyncSshServer::start(PasswordMode::Password);
     let t = trusting(s.known_hosts_line());

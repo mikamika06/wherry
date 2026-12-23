@@ -35,8 +35,11 @@ methods are on `Engine` in `src/engine.rs`.
   panics) and, if the job is still current and not finished, marks it Failed ("transfer task stopped
   unexpectedly"). `epoch` makes stale tasks harmless: every state update from a task checks `(id, epoch)`, and
   `finish`, `cancel` and every new run bump the epoch.
-- `wait_idle` uses a `tokio::sync::watch<bool>` that is updated inside the lock whenever the count of unfinished
-  jobs crosses zero, so it never polls and never sees a stale value.
+- `wait_idle` uses a `tokio::sync::watch<bool>`. It turns false inside the lock as soon as a job is unfinished. It
+  turns true only after the side effects of the update that finished the last job are applied (log lines, closed
+  connections), checked again under the lock, so a caller that wakes on idle always finds the final log line. The
+  old order (true inside the lock, effects after) let `non_retryable_error_fails_at_once` miss "File transfer
+  failed" when the machine was busy.
 
 ## 3. Connection pool
 
@@ -63,8 +66,13 @@ methods are on `Engine` in `src/engine.rs`.
 ## 4. Directory jobs
 
 - A directory request becomes one job with `is_dir = true`. Its task walks the tree:
-  - download: breadth-first `Backend::list` over the remote tree, creating every local directory (including empty
-    ones) with `create_dir_all` before its files are queued;
+  - download: breadth-first over the remote tree, in batches: up to 32 directories of the same breadth-first queue
+    go to `Backend::list_many` at once. SFTP sends those listings as one pipelined burst on the scan's connection
+    (32 in flight); the other backends list them one by one (the trait's default). Every local directory (including
+    empty ones) is created with `create_dir_all` before its files are queued. A batch whose results include an
+    error that needs a new connection or is retryable is retried whole; other errors are per directory. A tree of
+    600 files in 613 folders over a 100 ms round trip went from 246.7 s to about 95 s with this, because the scan
+    no longer spends four round trips per folder one after the other while the transfer connections wait;
   - upload: `std::fs` in `spawn_blocking`, sending one batch per directory over a channel; the async side creates
     each remote directory through the cached `ensure_dir`, then queues that directory's files.
 - Child file jobs get `parent = Some(dir job id)` and new ids, so they join the queue behind everything enqueued

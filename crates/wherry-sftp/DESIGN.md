@@ -45,6 +45,7 @@ russh 0.66 for SSH and russh-sftp 4 for the SFTP packet layer, both pure Rust.
 
 - `home`: `realpath(".")`.
 - `list`: `opendir`/`readdir` until EOF, `.` and `..` skipped. Owner and group come from the long name (`ls -l` format, OpenSSH puts names there), else from attrs. Symlinks are resolved with `stat` (kind of the target) and `readlink` (`link_target`), 32 at a time; a broken link stays `EntryKind::Other` with `is_link`.
+- `list_many`: the same listing for many directories at once, 32 in flight on the one SFTP channel (`buffered(32)`, so results come back in the order asked). The folder scan of a download uses it; one directory's error does not stop the others.
 - `stat`: `lstat`, and for a link also `stat` + `readlink` as in `list`.
 - `download(offset)`: open for read, pipelined reads from `offset` (see below), close. Returns bytes written.
 - `upload(offset)`: offset 0 opens with WRITE|CREAT|TRUNC. A non-zero offset opens WRITE only (the file must exist), then `fsetstat(size = offset)` cuts whatever lies past the offset so the result is exactly the local file, like `LocalBackend`. Close errors are returned, since some servers report write errors only on close.

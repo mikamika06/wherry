@@ -30,6 +30,14 @@ pub trait Backend: Send {
 
     async fn list(&mut self, path: &str) -> Result<Vec<Entry>>;
 
+    async fn list_many(&mut self, paths: &[String]) -> Vec<Result<Vec<Entry>>> {
+        let mut out = Vec::with_capacity(paths.len());
+        for p in paths {
+            out.push(self.list(p).await);
+        }
+        out
+    }
+
     async fn stat(&mut self, path: &str) -> Result<Entry>;
 
     async fn download(

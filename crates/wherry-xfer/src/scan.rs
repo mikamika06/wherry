@@ -14,6 +14,7 @@ use crate::pool::{self, Conn};
 use crate::worker::{backoff, io_err, mtime_secs};
 
 const MAX_LINK_DEPTH: u32 = 32;
+const LIST_BATCH: usize = 32;
 
 type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -214,87 +215,124 @@ async fn download_tree(
     queue.push_back(Node { remote: sc.remote.clone(), real: sc.remote.clone(), local: sc.local.clone(), links: 0 });
     let mut visited = HashSet::new();
     let mut root = true;
-    while let Some(node) = queue.pop_front().or_else(|| deferred.pop_front()) {
-        if !visited.insert(node.real.clone()) {
-            inner.log(
-                LogLevel::Status,
-                &w.source,
-                format!("Skipping {}: the directory it links to is already part of this transfer", node.remote),
-            );
-            continue;
-        }
-        if let Err(e) = tokio::fs::create_dir_all(&node.local).await {
-            let e = io_err(e, &node.local);
-            if root {
-                return Err(e);
+    loop {
+        let mut batch = Vec::new();
+        while batch.len() < LIST_BATCH {
+            let Some(node) = queue.pop_front().or_else(|| if batch.is_empty() { deferred.pop_front() } else { None })
+            else {
+                break;
+            };
+            if !visited.insert(node.real.clone()) {
+                inner.log(
+                    LogLevel::Status,
+                    &w.source,
+                    format!("Skipping {}: the directory it links to is already part of this transfer", node.remote),
+                );
+                continue;
             }
-            w.errors += 1;
-            inner.log(LogLevel::Error, &w.source, format!("Could not create {}: {e}", node.local.display()));
+            if let Err(e) = tokio::fs::create_dir_all(&node.local).await {
+                let e = io_err(e, &node.local);
+                if root {
+                    return Err(e);
+                }
+                w.errors += 1;
+                inner.log(LogLevel::Error, &w.source, format!("Could not create {}: {e}", node.local.display()));
+                continue;
+            }
+            batch.push(node);
+            if root {
+                break;
+            }
+        }
+        if batch.is_empty() {
+            if queue.is_empty() && deferred.is_empty() {
+                break;
+            }
             continue;
         }
-        let dir = node.remote.clone();
+        let dirs: Vec<String> = batch.iter().map(|n| n.remote.clone()).collect();
         let listed = remote_op(inner, id, epoch, sc, conn, w, |c| {
-            let d = dir.clone();
-            Box::pin(async move { c.backend().list(&d).await })
+            let ds = dirs.clone();
+            Box::pin(async move {
+                let mut rs = c.backend().list_many(&ds).await;
+                match rs.iter().position(|r| r.as_ref().is_err_and(|e| e.needs_new_connection() || e.is_retryable())) {
+                    Some(i) => Err(rs.swap_remove(i).unwrap_err()),
+                    None => Ok(rs),
+                }
+            })
         })
         .await;
-        let mut entries = match listed {
-            Ok(v) => v,
-            Err(e) if root || e.needs_new_connection() || matches!(e, Error::Cancelled) => return Err(e),
-            Err(e) => {
-                w.errors += 1;
-                inner.log(LogLevel::Error, &w.source, format!("Could not list {}: {e}", node.remote));
-                continue;
-            }
-        };
-        root = false;
-        w.dirs += 1;
-        entries.sort_by(|a, b| a.name.cmp(&b.name));
-        let mut files = Vec::new();
-        for e in entries {
-            if !safe_name(&e.name) {
-                continue;
-            }
-            let remote = path::join(&node.remote, &e.name);
-            let local = node.local.join(&e.name);
-            match e.kind {
-                EntryKind::Dir if e.is_link => {
-                    if node.links >= MAX_LINK_DEPTH {
-                        inner.log(
-                            LogLevel::Status,
-                            &w.source,
-                            format!("Skipping {remote}: too many nested symbolic links"),
-                        );
-                        continue;
-                    }
-                    let real = match &e.link_target {
-                        Some(t) if !t.is_empty() => path::join(&node.real, t),
-                        _ => path::join(&node.real, &e.name),
-                    };
-                    deferred.push_back(Node { remote, real, local, links: node.links + 1 });
-                }
-                EntryKind::Dir => {
-                    let real = path::join(&node.real, &e.name);
-                    queue.push_back(Node { remote, real, local, links: node.links });
-                }
-                EntryKind::File => {
-                    if !sc.known.contains(&remote) {
-                        files.push(Child { remote, local, size: e.size, modified: e.modified });
-                    }
-                }
-                EntryKind::Other => {
+        for (node, listed) in batch.into_iter().zip(listed?) {
+            scan_listing(inner, id, epoch, sc, w, node, listed, root, &mut queue, &mut deferred)?;
+            root = false;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scan_listing(
+    inner: &Arc<Inner>,
+    id: JobId,
+    epoch: u64,
+    sc: &ScanCtx,
+    w: &mut Walk,
+    node: Node,
+    listed: Result<Vec<wherry_core::Entry>>,
+    root: bool,
+    queue: &mut VecDeque<Node>,
+    deferred: &mut VecDeque<Node>,
+) -> Result<()> {
+    let mut entries = match listed {
+        Ok(v) => v,
+        Err(e) if root || e.needs_new_connection() || matches!(e, Error::Cancelled) => return Err(e),
+        Err(e) => {
+            w.errors += 1;
+            inner.log(LogLevel::Error, &w.source, format!("Could not list {}: {e}", node.remote));
+            return Ok(());
+        }
+    };
+    w.dirs += 1;
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut files = Vec::new();
+    for e in entries {
+        if !safe_name(&e.name) {
+            continue;
+        }
+        let remote = path::join(&node.remote, &e.name);
+        let local = node.local.join(&e.name);
+        match e.kind {
+            EntryKind::Dir if e.is_link => {
+                if node.links >= MAX_LINK_DEPTH {
                     inner.log(
                         LogLevel::Status,
                         &w.source,
-                        format!("Skipping {remote}: not a regular file or directory"),
+                        format!("Skipping {remote}: too many nested symbolic links"),
                     );
+                    continue;
+                }
+                let real = match &e.link_target {
+                    Some(t) if !t.is_empty() => path::join(&node.real, t),
+                    _ => path::join(&node.real, &e.name),
+                };
+                deferred.push_back(Node { remote, real, local, links: node.links + 1 });
+            }
+            EntryKind::Dir => {
+                let real = path::join(&node.real, &e.name);
+                queue.push_back(Node { remote, real, local, links: node.links });
+            }
+            EntryKind::File => {
+                if !sc.known.contains(&remote) {
+                    files.push(Child { remote, local, size: e.size, modified: e.modified });
                 }
             }
+            EntryKind::Other => {
+                inner.log(LogLevel::Status, &w.source, format!("Skipping {remote}: not a regular file or directory"));
+            }
         }
-        w.files += files.len() as u64;
-        add_children(inner, id, epoch, files)?;
     }
-    Ok(())
+    w.files += files.len() as u64;
+    add_children(inner, id, epoch, files)
 }
 
 #[derive(Default)]

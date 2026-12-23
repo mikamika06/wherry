@@ -17,6 +17,8 @@ use crate::connect::ClientHandler;
 use crate::errors;
 use crate::transfer::{self, ReadPlan, WritePlan};
 
+const LIST_AHEAD: usize = 32;
+
 const MAX_CHUNK: u64 = 255 * 1024;
 const IN_FLIGHT: u64 = 8 << 20;
 
@@ -135,6 +137,55 @@ impl SftpBackend {
         SftpBackend { handle, sftp, log, source, label, tuning, posix_rename, check_file, exec_hash: ExecHash::Unknown }
     }
 
+    async fn list_one(&self, dir: &str) -> Result<Vec<Entry>> {
+        self.status(format!("Listing {dir}"));
+        let handle = self.sftp.opendir(dir).await.map_err(|e| errors::sftp(e, dir))?.handle;
+        let mut files = Vec::new();
+        loop {
+            match self.sftp.readdir(handle.clone()).await {
+                Ok(name) => files.extend(name.files),
+                Err(e) if errors::is_eof(&e) => break,
+                Err(e) => {
+                    let _ = self.sftp.close(handle).await;
+                    return Err(errors::sftp(e, dir));
+                }
+            }
+        }
+        let _ = self.sftp.close(handle).await;
+        let mut out = Vec::with_capacity(files.len());
+        let mut links = Vec::new();
+        for f in files {
+            let name = f.filename.clone();
+            if name == "." || name == ".." || name.is_empty() {
+                continue;
+            }
+            let e = entry(name, &f.attrs, Some(&f.longname));
+            if e.is_link {
+                links.push(out.len());
+            }
+            out.push(e);
+        }
+        if !links.is_empty() {
+            let sftp = &self.sftp;
+            let jobs: Vec<(usize, String)> = links.iter().map(|&i| (i, path::join(dir, &out[i].name))).collect();
+            let resolved: Vec<(usize, Option<FileAttributes>, Option<String>)> = futures_util::stream::iter(jobs)
+                .map(|(i, p)| async move {
+                    let target = sftp.stat(p.as_str()).await.ok().map(|a| a.attrs);
+                    let link =
+                        sftp.readlink(p.as_str()).await.ok().and_then(|n| n.files.first().map(|f| f.filename.clone()));
+                    (i, target, link)
+                })
+                .buffered(32)
+                .collect()
+                .await;
+            for (i, target, link) in resolved {
+                resolve_link(&mut out[i], target, link);
+            }
+        }
+        self.status(format!("Listed {dir}: {} entries", out.len()));
+        Ok(out)
+    }
+
     fn status(&self, text: impl Into<String>) {
         self.log.status(&self.source, text);
     }
@@ -234,52 +285,16 @@ impl Backend for SftpBackend {
     }
 
     async fn list(&mut self, dir: &str) -> Result<Vec<Entry>> {
-        self.status(format!("Listing {dir}"));
-        let handle = self.sftp.opendir(dir).await.map_err(|e| errors::sftp(e, dir))?.handle;
-        let mut files = Vec::new();
-        loop {
-            match self.sftp.readdir(handle.clone()).await {
-                Ok(name) => files.extend(name.files),
-                Err(e) if errors::is_eof(&e) => break,
-                Err(e) => {
-                    let _ = self.sftp.close(handle).await;
-                    return Err(errors::sftp(e, dir));
-                }
-            }
-        }
-        let _ = self.sftp.close(handle).await;
-        let mut out = Vec::with_capacity(files.len());
-        let mut links = Vec::new();
-        for f in files {
-            let name = f.filename.clone();
-            if name == "." || name == ".." || name.is_empty() {
-                continue;
-            }
-            let e = entry(name, &f.attrs, Some(&f.longname));
-            if e.is_link {
-                links.push(out.len());
-            }
-            out.push(e);
-        }
-        if !links.is_empty() {
-            let sftp = &self.sftp;
-            let jobs: Vec<(usize, String)> = links.iter().map(|&i| (i, path::join(dir, &out[i].name))).collect();
-            let resolved: Vec<(usize, Option<FileAttributes>, Option<String>)> = futures_util::stream::iter(jobs)
-                .map(|(i, p)| async move {
-                    let target = sftp.stat(p.as_str()).await.ok().map(|a| a.attrs);
-                    let link =
-                        sftp.readlink(p.as_str()).await.ok().and_then(|n| n.files.first().map(|f| f.filename.clone()));
-                    (i, target, link)
-                })
-                .buffered(32)
-                .collect()
-                .await;
-            for (i, target, link) in resolved {
-                resolve_link(&mut out[i], target, link);
-            }
-        }
-        self.status(format!("Listed {dir}: {} entries", out.len()));
-        Ok(out)
+        self.list_one(dir).await
+    }
+
+    async fn list_many(&mut self, dirs: &[String]) -> Vec<Result<Vec<Entry>>> {
+        let this = &*self;
+        futures_util::stream::iter(dirs.to_vec())
+            .map(|d| async move { this.list_one(&d).await })
+            .buffered(LIST_AHEAD)
+            .collect()
+            .await
     }
 
     async fn stat(&mut self, p: &str) -> Result<Entry> {
