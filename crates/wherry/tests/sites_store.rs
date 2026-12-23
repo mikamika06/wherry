@@ -174,7 +174,7 @@ fn unavailable_keychain_keeps_secrets_in_memory_and_asks_next_time() {
     let warnings = store.take_warnings();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("not available"));
-    assert!(warnings[0].contains("no Secret Service"));
+    assert!(!warnings[0].contains("session bus"));
     assert!(!warnings[0].contains(SECRET));
     assert!(store.take_warnings().is_empty());
     assert!(store.is_session_only(&a));

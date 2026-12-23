@@ -147,6 +147,22 @@ Mapping decisions:
   `--select NAME`, `--advanced`, `--store PATH` (real site file and keychain), `--background` (macOS: do not
   take focus, for screenshots).
 
+## Saved passwords without a system keychain
+
+- On Linux and the BSDs the default store is `LayeredSecretStore`: the Secret Service when it answers,
+  otherwise `FileSecretStore` once unlocked, otherwise the `SiteStore` session cache. macOS and Windows use
+  the keychain alone, and `WHERRY_SECRET_STORE=memory` still wins.
+- The file is `passwords.bin` next to `sites.json`, mode 0600, written with the same atomic write as the
+  site list. Layout: `WHERRYPW`, version 1, Argon2id `m` (KiB), `t`, `p` as little-endian u32, 16-byte salt,
+  24-byte XChaCha20-Poly1305 nonce, ciphertext of a JSON object account to secret. Everything before the
+  ciphertext is authenticated. New files use m = 64 MiB, t = 3, p = 1; the nonce is new on every write.
+- A failed authentication on unlock is reported as a wrong master password; a bad header is reported as a
+  damaged file and the file is left as it is.
+- The first password saved without a keychain and without a file asks for a master password. A file found
+  at start-up asks to be unlocked. Secrets saved or deleted before the file is open are applied to it when
+  it is created or unlocked.
+- There is no master password reset: deleting `passwords.bin` starts over.
+
 ## Binary size of the keychain
 
 Method: release profile of the workspace (`opt-level 3`, fat LTO, one codegen unit, stripped), example

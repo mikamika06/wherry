@@ -21,7 +21,9 @@ wherry-ftp.workspace = true
 wherry-s3.workspace = true
 wherry-dav.workspace = true
 wherry-xfer.workspace = true
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 async-trait.workspace = true
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

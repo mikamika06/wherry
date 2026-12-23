@@ -100,6 +100,7 @@ pub struct WherryApp {
     pub(crate) focus: Focus,
     pub(crate) bench: Option<Bench>,
     pub(crate) pending_site: Option<String>,
+    pub(crate) deferred_site: Option<String>,
     pub(crate) window_title: String,
     pub(crate) about_texture: Option<egui::TextureHandle>,
     pub(crate) splits: crate::ui::Splits,
@@ -218,6 +219,7 @@ impl WherryApp {
             focus: Focus::Local,
             bench,
             pending_site: None,
+            deferred_site: None,
             window_title: "Wherry".to_string(),
             about_texture: None,
             splits: Default::default(),
@@ -241,12 +243,19 @@ impl WherryApp {
         if dev_mode {
             app.log.status("app", "Development mode: every site opens the local test root");
         }
+        if app.store.needs_unlock() {
+            app.dialogs.push_back(Dialog::unlock_passwords());
+        }
         if let Some(url) = &args.url {
             app.qc.host = url.clone();
             app.quickconnect();
         } else if let Some(name) = &args.site {
             app.pending_site = Some(name.clone());
-            app.connect_saved(name);
+            if app.store.needs_unlock() {
+                app.deferred_site = Some(name.clone());
+            } else {
+                app.connect_saved(name);
+            }
         }
         app
     }
@@ -308,6 +317,9 @@ impl WherryApp {
         if self.engine.version() != self.snapshot.version {
             self.snapshot = self.engine.snapshot_shared();
             self.queue.retain(&self.snapshot);
+        }
+        if self.store.take_setup_request() {
+            self.dialogs.push_back(Dialog::save_passwords());
         }
         for w in self.store.take_warnings() {
             self.log.status("sites", format!("Site list: {w}"));
@@ -572,6 +584,12 @@ impl WherryApp {
                 self.connect(site);
             }
             None => self.error("Unknown site", format!("No saved site is called \"{name}\".")),
+        }
+    }
+
+    pub(crate) fn connect_deferred(&mut self) {
+        if let Some(name) = self.deferred_site.take() {
+            self.connect_saved(&name);
         }
     }
 

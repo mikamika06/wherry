@@ -8,7 +8,10 @@ pub mod window;
 use wherry_core::{AuthKind, Protocol, Site};
 
 pub use filezilla::{filezilla_default_paths, import_filezilla_file};
-pub use secrets::{KEYCHAIN_SERVICE, KeyringSecretStore, MemorySecretStore, SecretStore, UnavailableSecretStore};
+pub use secrets::{
+    FileSecretStore, KEYCHAIN_SERVICE, KdfParams, KeyringSecretStore, LayeredSecretStore, MemorySecretStore,
+    SecretStore, UnavailableSecretStore,
+};
 pub use session::{EditorTab, ImportDialog, ManagerSession, Selection, parse_port};
 pub use store::{SiteStore, new_site_id};
 pub use window::SiteManagerWindow;

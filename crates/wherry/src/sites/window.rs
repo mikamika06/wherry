@@ -686,7 +686,7 @@ fn general_tab(
         ui.label(RichText::new("Wherry asks for the password each time it connects.").weak());
     } else if uses_secret(site.auth) {
         ui.add_space(4.0);
-        ui.label(RichText::new("The password is kept in the system keychain, never in the site file.").weak());
+        ui.label(RichText::new("The password is never written to the site file.").weak());
     }
 }
 
@@ -790,7 +790,7 @@ fn draw_import(ctx: &egui::Context, s: &mut ManagerSession, store: &mut SiteStor
         ui.set_width(520.0);
         ui.heading("Import FileZilla sites");
         ui.add_space(6.0);
-        ui.label("FileZilla keeps its sites in sitemanager.xml. Passwords go into the system keychain.");
+        ui.label("FileZilla keeps its sites in sitemanager.xml. Passwords are not written to the site file.");
         ui.add_space(6.0);
         if dialog.candidates.is_empty() {
             ui.label(RichText::new("No FileZilla site list was found in the usual places.").weak());
