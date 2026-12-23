@@ -114,6 +114,7 @@ impl Job {
                 attempts: 0,
                 error: None,
                 verification: Verification::NotChecked,
+                checking: None,
                 started: None,
                 finished: None,
             },

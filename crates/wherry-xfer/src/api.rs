@@ -124,6 +124,7 @@ pub struct JobView {
     pub attempts: u32,
     pub error: Option<String>,
     pub verification: Verification,
+    pub checking: Option<HashKind>,
     pub started: Option<SystemTime>,
     pub finished: Option<SystemTime>,
 }

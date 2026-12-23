@@ -46,6 +46,9 @@ pub fn status_text(j: &JobView) -> String {
         JobState::Queued => "Queued".to_string(),
         JobState::Scanning => "Scanning folder...".to_string(),
         JobState::Connecting => format!("Connecting{attempt}"),
+        JobState::Running if j.checking.is_some() => {
+            format!("Checking {}...{attempt}", j.checking.map(|k| k.label()).unwrap_or_default())
+        }
         JobState::Running => {
             let mut parts = Vec::new();
             match j.size {
@@ -352,6 +355,7 @@ mod tests {
             attempts: 1,
             error: None,
             verification: Verification::NotChecked,
+            checking: None,
             started: None,
             finished: None,
         }
@@ -366,11 +370,14 @@ mod tests {
     #[test]
     fn status_texts() {
         assert_eq!(status_text(&job(JobState::Queued)), "Queued");
-        assert_eq!(status_text(&job(JobState::Running)), "25%  2.00 KiB/s  ETA 00:01:05");
+        assert_eq!(status_text(&job(JobState::Running)), "25%  2.05 kB/s  ETA 00:01:05");
         let mut j = job(JobState::Running);
         j.resumed_from = 2048;
         j.attempts = 2;
-        assert_eq!(status_text(&j), "25%  2.00 KiB/s  ETA 00:01:05, resumed at 2.00 KiB (attempt 2)");
+        assert_eq!(status_text(&j), "25%  2.05 kB/s  ETA 00:01:05, resumed at 2.05 kB (attempt 2)");
+        let mut j = job(JobState::Running);
+        j.checking = Some(HashKind::Sha256);
+        assert_eq!(status_text(&j), "Checking SHA-256...");
         let mut j = job(JobState::Done);
         j.verification = Verification::Checksum(HashKind::Sha256);
         assert_eq!(status_text(&j), "Transferred, SHA-256 verified");

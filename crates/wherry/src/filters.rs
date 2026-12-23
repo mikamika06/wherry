@@ -186,6 +186,7 @@ impl WherryApp {
     }
 
     pub(crate) fn filters_menu(&mut self, ui: &mut egui::Ui) {
+        ui.style_mut().visuals.widgets = ui.ctx().global_style().visuals.widgets.clone();
         let mut changed = false;
         for (side, title) in [(Side::Local, "Local files"), (Side::Remote, "Remote files")] {
             ui.label(RichText::new(title).strong());

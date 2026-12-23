@@ -424,12 +424,16 @@ async fn attempt(inner: &Arc<Inner>, id: JobId, epoch: u64, plan: &mut Plan, con
     inner.with_state(|s, _| {
         if let Some(j) = s.current(id, epoch) {
             j.data_started = Some(Instant::now());
+            j.view.checking = None;
         }
     });
     transfer(inner, plan, conn, offset, total).await?;
-    inner.with_state(|s, _| {
+    let checking = if plan.cfg.verify_checksums { caps.checksum } else { None };
+    inner.with_state(|s, fx| {
         if let Some(j) = s.current(id, epoch) {
             j.data_done = Some(Instant::now());
+            j.view.checking = checking;
+            fx.changed = true;
         }
     });
     let v = match verify(plan, conn, &caps, total).await {

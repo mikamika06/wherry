@@ -13,14 +13,14 @@ pub fn thousands(n: u64) -> String {
 }
 
 pub fn human_bytes(n: u64) -> String {
-    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
-    if n < 1024 {
+    const UNITS: [&str; 6] = ["kB", "MB", "GB", "TB", "PB", "EB"];
+    if n < 1000 {
         return format!("{n} B");
     }
-    let mut v = n as f64 / 1024.0;
+    let mut v = n as f64 / 1000.0;
     let mut unit = 0;
-    while v >= 1024.0 && unit + 1 < UNITS.len() {
-        v /= 1024.0;
+    while v >= 999.5 && unit + 1 < UNITS.len() {
+        v /= 1000.0;
         unit += 1;
     }
     if v >= 100.0 {
@@ -214,11 +214,14 @@ mod tests {
         assert_eq!(thousands(1000), "1,000");
         assert_eq!(thousands(1234567), "1,234,567");
         assert_eq!(human_bytes(512), "512 B");
-        assert_eq!(human_bytes(1536), "1.50 KiB");
-        assert_eq!(human_bytes(10 * 1024 * 1024), "10.0 MiB");
-        assert_eq!(human_bytes(500 * 1024 * 1024 * 1024), "500 GiB");
+        assert_eq!(human_bytes(1536), "1.54 kB");
+        assert_eq!(human_bytes(268_435_456), "268 MB");
+        assert_eq!(human_bytes(10 * 1024 * 1024), "10.5 MB");
+        assert_eq!(human_bytes(999_999), "1.00 MB");
+        assert_eq!(human_bytes(500 * 1024 * 1024 * 1024), "537 GB");
         assert_eq!(speed(0.0), "");
-        assert_eq!(speed(2048.0), "2.00 KiB/s");
+        assert_eq!(speed(2048.0), "2.05 kB/s");
+        assert_eq!(speed(76_200_000.0), "76.2 MB/s");
         assert_eq!(eta(83), "00:01:23");
         assert_eq!(eta(90_061), "1d 01:01:01");
         assert_eq!(percent(1, 4), 0.25);
@@ -238,7 +241,7 @@ mod tests {
     fn summaries() {
         assert_eq!(queue_summary(0, 0, 0), "empty");
         assert_eq!(queue_summary(0, 1, 0), "1 folder");
-        assert_eq!(queue_summary(3, 1, 2048), "3 files and 1 folder (2.00 KiB)");
+        assert_eq!(queue_summary(3, 1, 2048), "3 files and 1 folder (2.05 kB)");
         assert_eq!(listing_summary(3, 2, 12345, false), "3 files and 2 directories. Total size: 12,345 bytes");
         assert_eq!(listing_summary(1, 0, 5, true), "Selected 1 file. Total size: 5 bytes");
         assert_eq!(listing_summary(0, 1, 0, false), "1 directory.");

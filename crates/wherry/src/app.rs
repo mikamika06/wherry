@@ -434,7 +434,7 @@ impl WherryApp {
                 if auth && let Some(s) = &self.conn.site {
                     self.prompter.forget_secrets(&s.display_name());
                 }
-                if !cancelled {
+                if !cancelled && !(auth && message.contains("no password given")) {
                     self.error("Connection failed", connect_failure_text(&message));
                 }
             }

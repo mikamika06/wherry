@@ -528,6 +528,7 @@ mod tests {
             attempts: 1,
             error: None,
             verification: Verification::default(),
+            checking: None,
             started: None,
             finished: None,
         }

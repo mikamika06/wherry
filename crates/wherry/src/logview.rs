@@ -80,6 +80,7 @@ impl LogUi {
         let sel_fill = theme::selected_row(ui.visuals(), focused);
         let mut click: Option<(usize, bool)> = None;
         let mut action: Option<&'static str> = None;
+        ui.spacing_mut().item_spacing.y = 0.0;
         let whole_rows = whole_rows_height(ui.available_height(), row_h);
         egui::ScrollArea::both()
             .id_salt("message_log")

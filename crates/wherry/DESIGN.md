@@ -229,6 +229,9 @@ renderer and egui_extras tables.
   snapshot limit is 1000 jobs per list (`SNAPSHOT_LIMIT`); tab titles and the status bar use the full
   `queued_count`, `failed_count`, `successful_count`, and a note "showing the first 1,000 of N" appears
   when a list is cut. "Stop and remove all" raises the limit once to collect every queued id, then restores it.
+- The Status cell of a running file reads "Checking SHA-256..." between the last byte and the end of the check
+  (`JobView::checking`, set by the worker when checksums are on and the backend has one). Before this the row sat at
+  100 % with a stale speed for the second or so the check takes on a large file.
 - Settings changes go to the running engine through `Engine::set_config`, so nothing is rebuilt and running
   jobs are not touched.
 
@@ -323,8 +326,10 @@ section 5.
 
 ## Binary size
 
-Release builds (`cargo build -p wherry --release`: `opt-level = "s"`, fat LTO, one codegen unit, stripped), 22.12.2026:
-Linux x86-64 14,879,608 bytes, macOS aarch64 10,104,672 bytes, Windows x86-64 (`x86_64-pc-windows-gnu`) 11,031,040 bytes.
+Release builds (`cargo build -p wherry --release`: `opt-level = "s"`, fat LTO, one codegen unit, stripped), 23.12.2026:
+Linux x86-64 15,205,616 bytes, macOS aarch64 10,420,592 bytes, Windows x86-64 (`x86_64-pc-windows-gnu`) 11,398,144 bytes.
+On 22.12.2026, before the master-password file (`argon2`, `chacha20poly1305`), tabs and filters: 14,879,608, 10,104,672
+and 11,031,040 bytes.
 
 `opt-level = "s"` replaced `3` after measuring on Linux: 20,159,472 bytes with `3`, 14,870,776 with `s`, 13,984,376 with
 `z`, 18,062,320 with `3` and `panic = "abort"`, 13,283,192 with `s` and `panic = "abort"`. The SFTP benchmark
