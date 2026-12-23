@@ -1,5 +1,7 @@
+use eframe::egui::{self, RichText, TextEdit};
 use serde::{Deserialize, Serialize};
 
+use crate::app::WherryApp;
 use crate::model::Side;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -173,6 +175,47 @@ pub fn glob_match(pattern: &[char], name: &[char]) -> bool {
         }
     }
     pattern[p..].iter().all(|c| *c == '*')
+}
+
+impl WherryApp {
+    pub(crate) fn apply_filters(&mut self) {
+        let local = Matcher::new(&self.settings.filters, Side::Local);
+        let remote = Matcher::new(&self.settings.filters, Side::Remote);
+        self.local.set_filter(local);
+        self.remote.set_filter(remote);
+    }
+
+    pub(crate) fn filters_menu(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        for (side, title) in [(Side::Local, "Local files"), (Side::Remote, "Remote files")] {
+            ui.label(RichText::new(title).strong());
+            for b in Builtin::ALL {
+                let mut on = self.settings.filters.side(side).has(b);
+                if ui.checkbox(&mut on, b.label()).on_hover_text(b.examples()).changed() {
+                    self.settings.filters.side_mut(side).set(b, on);
+                    changed = true;
+                }
+            }
+            let mut custom = self.settings.filters.side(side).custom;
+            if ui.checkbox(&mut custom, "My patterns").changed() {
+                self.settings.filters.side_mut(side).custom = custom;
+                changed = true;
+            }
+            ui.separator();
+        }
+        ui.label("My patterns, separated by commas. A trailing / matches folders only.");
+        changed |= ui
+            .add(
+                TextEdit::singleline(&mut self.settings.filters.custom)
+                    .hint_text("*.log, node_modules/, build/")
+                    .desired_width(300.0),
+            )
+            .changed();
+        changed |= ui.checkbox(&mut self.settings.filters.match_case, "Match case").changed();
+        if changed {
+            self.save_settings();
+        }
+    }
 }
 
 #[cfg(test)]

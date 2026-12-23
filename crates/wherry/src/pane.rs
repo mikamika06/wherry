@@ -35,6 +35,8 @@ pub struct Pane<P: PathKey> {
     pub hidden: HashSet<String>,
     pub marks: HashMap<String, Mark>,
     pub listing_gen: u64,
+    pub filter: crate::filters::Matcher,
+    pub filtered: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -95,13 +97,24 @@ impl<P: PathKey> Pane<P> {
             hidden: HashSet::new(),
             marks: HashMap::new(),
             listing_gen: 0,
+            filter: crate::filters::Matcher::default(),
+            filtered: 0,
         }
     }
 
     pub fn reset(&mut self) {
         let generation = self.listing_gen + 1;
+        let filter = std::mem::take(&mut self.filter);
         *self = Pane::new(self.side);
         self.listing_gen = generation;
+        self.filter = filter;
+    }
+
+    pub fn set_filter(&mut self, filter: crate::filters::Matcher) {
+        if self.filter != filter {
+            self.filter = filter;
+            self.rebuild_rows();
+        }
     }
 
     pub fn current_entries(&self) -> Option<&Vec<Entry>> {
@@ -168,15 +181,22 @@ impl<P: PathKey> Pane<P> {
 
     pub fn rebuild_rows(&mut self) {
         let entries = self.cwd.as_ref().and_then(|c| self.cache.get(c));
+        let mut filtered = 0;
         self.rows = entries
             .map(|e| {
                 e.iter()
                     .filter(|e| e.name != "." && e.name != ".." && !self.hidden.contains(&e.name))
+                    .filter(|e| {
+                        let hide = self.filter.hides(&e.name, e.is_dir());
+                        filtered += usize::from(hide);
+                        !hide
+                    })
                     .cloned()
                     .map(Row::new)
                     .collect()
             })
             .unwrap_or_default();
+        self.filtered = filtered;
         sort_rows(&mut self.rows, self.sort);
         self.rebuild_order();
     }
@@ -224,7 +244,12 @@ impl<P: PathKey> Pane<P> {
         let selected = self.selected_names();
         if selected.is_empty() {
             let (f, d, b) = summarize(self.rows.iter());
-            fmt::listing_summary(f, d, b, false)
+            let text = fmt::listing_summary(f, d, b, false);
+            if self.filtered > 0 {
+                format!("{text} ({} hidden by filters)", fmt::thousands(self.filtered as u64))
+            } else {
+                text
+            }
         } else {
             let set: HashSet<&String> = selected.iter().collect();
             let (f, d, b) = summarize(self.rows.iter().filter(|r| set.contains(&r.entry.name)));
@@ -810,6 +835,32 @@ pub fn dir_ref_display(d: &DirRef) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filters_hide_rows_and_survive_a_reset() {
+        use wherry_core::{Entry, EntryKind};
+        let mut pane: Pane<String> = Pane::new(Side::Remote);
+        let entry = |name: &str, kind: EntryKind| Entry::new(name, kind, 1);
+        pane.navigate("/site".to_string());
+        pane.set_listing(
+            "/site".to_string(),
+            vec![
+                entry("index.html", EntryKind::File),
+                entry(".DS_Store", EntryKind::File),
+                entry(".git", EntryKind::Dir),
+            ],
+        );
+        assert_eq!(pane.rows.len(), 3);
+        let mut f = crate::filters::FilterSettings::default();
+        f.remote.set(crate::filters::Builtin::SystemFiles, true);
+        f.remote.set(crate::filters::Builtin::VersionControl, true);
+        pane.set_filter(crate::filters::Matcher::new(&f, Side::Remote));
+        let names: Vec<&str> = pane.rows.iter().map(|r| r.entry.name.as_str()).collect();
+        assert_eq!(names, vec!["index.html"]);
+        assert!(pane.summary(false).ends_with("(2 hidden by filters)"), "{}", pane.summary(false));
+        pane.reset();
+        assert!(pane.filter.is_active());
+    }
 
     #[test]
     fn revealing_a_tree_row_starts_on_a_whole_row() {

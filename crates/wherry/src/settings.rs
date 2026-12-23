@@ -136,6 +136,7 @@ pub struct Settings {
     pub compare_mode: crate::compare::CompareMode,
     pub compare_hide_identical: bool,
     pub import_offer_dismissed: bool,
+    pub filters: crate::filters::FilterSettings,
 }
 
 impl Default for Settings {
@@ -158,6 +159,7 @@ impl Default for Settings {
             compare_mode: crate::compare::CompareMode::default(),
             compare_hide_identical: false,
             import_offer_dismissed: false,
+            filters: crate::filters::FilterSettings::default(),
         }
     }
 }

@@ -29,6 +29,7 @@ impl eframe::App for WherryApp {
         }
         self.drop_zones.clear();
         self.guard_close(&ctx);
+        self.apply_filters();
         self.update_comparison();
         self.update_title(&ctx);
         self.menu_bar(ui);
@@ -172,6 +173,7 @@ impl WherryApp {
                             ui.close();
                         }
                         ui.separator();
+                        ui.menu_button("Filename filters", |ui| self.filters_menu(ui));
                         if ui
                             .add(
                                 egui::Button::selectable(self.comparing, "Directory comparison")
