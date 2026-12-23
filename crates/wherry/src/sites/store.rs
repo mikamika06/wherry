@@ -7,10 +7,17 @@ use serde::{Deserialize, Serialize};
 use wherry_core::{AuthKind, Error, Result, Secret, Site};
 
 use super::folders;
-use super::secrets::{KEYCHAIN_SERVICE, KeyringSecretStore, MemorySecretStore, SecretStore};
+use super::secrets::{
+    FileSecretStore, KEYCHAIN_SERVICE, KeyringSecretStore, LayeredSecretStore, MemorySecretStore, PASSWORD_FILE_NAME,
+    SecretStore,
+};
 
 pub const FILE_VERSION: u32 = 1;
 pub const SECRET_STORE_ENV: &str = "WHERRY_SECRET_STORE";
+
+const NO_KEYCHAIN: &str = "The system keychain is not available. Passwords are kept in memory for this session only and Wherry will ask for them next time.";
+const LOCKED_PASSWORDS: &str =
+    "Saved passwords are locked. Passwords entered now are kept in memory for this session only.";
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -26,6 +33,9 @@ struct SecretState {
     session_only: HashSet<String>,
     warnings: Vec<String>,
     unavailable_warned: bool,
+    pending_deletes: HashSet<String>,
+    setup_offered: bool,
+    setup_requested: bool,
 }
 
 pub struct SiteStore {
@@ -72,16 +82,22 @@ pub fn new_site_id() -> String {
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn default_secret_store() -> Arc<dyn SecretStore> {
-    match std::env::var(SECRET_STORE_ENV) {
-        Ok(v) if v.eq_ignore_ascii_case("memory") => Arc::new(MemorySecretStore::new()),
-        _ => Arc::new(KeyringSecretStore::new(KEYCHAIN_SERVICE)),
+pub fn default_secret_store(sites_path: &Path) -> Arc<dyn SecretStore> {
+    if std::env::var(SECRET_STORE_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("memory")) {
+        return Arc::new(MemorySecretStore::new());
+    }
+    let keychain = Arc::new(KeyringSecretStore::new(KEYCHAIN_SERVICE));
+    if cfg!(all(unix, not(target_os = "macos"))) {
+        let file = FileSecretStore::new(sites_path.with_file_name(PASSWORD_FILE_NAME));
+        Arc::new(LayeredSecretStore::new(keychain, file))
+    } else {
+        keychain
     }
 }
 
 impl SiteStore {
     pub fn load(path: &Path) -> SiteStore {
-        SiteStore::load_with(path, default_secret_store())
+        SiteStore::load_with(path, default_secret_store(path))
     }
 
     pub fn in_memory() -> SiteStore {
@@ -250,6 +266,61 @@ impl SiteStore {
         self.secrets.describe()
     }
 
+    pub fn needs_unlock(&self) -> bool {
+        self.secrets.needs_unlock()
+    }
+
+    pub fn take_setup_request(&self) -> bool {
+        std::mem::take(&mut self.state.lock().unwrap().setup_requested)
+    }
+
+    pub fn create_password_file(&self, master: &str) -> Result<()> {
+        self.password_file()?.create(master)?;
+        self.persist_session_secrets();
+        Ok(())
+    }
+
+    pub fn unlock_password_file(&self, master: &str) -> Result<()> {
+        self.password_file()?.unlock(master)?;
+        self.persist_session_secrets();
+        Ok(())
+    }
+
+    pub fn decline_password_file(&self) {
+        let mut st = self.state.lock().unwrap();
+        st.unavailable_warned = true;
+        st.warnings.push(NO_KEYCHAIN.to_string());
+    }
+
+    fn password_file(&self) -> Result<&FileSecretStore> {
+        self.secrets.password_file().ok_or_else(|| Error::Other("The system keychain is in use".into()))
+    }
+
+    fn persist_session_secrets(&self) {
+        let (deletes, saves) = {
+            let mut st = self.state.lock().unwrap();
+            let deletes: Vec<String> = st.pending_deletes.drain().collect();
+            let saves: Vec<(String, Secret)> =
+                st.session_only.iter().filter_map(|id| Some((id.clone(), st.cache.get(id)?.clone()))).collect();
+            (deletes, saves)
+        };
+        for id in deletes {
+            if let Err(e) = self.secrets.delete(&id) {
+                self.note_store_error(&id, "delete", &e);
+            }
+        }
+        if saves.is_empty() {
+            return;
+        }
+        for (id, secret) in saves {
+            let name = self.get(&id).map(|s| s.display_name()).unwrap_or_else(|| id.clone());
+            self.store_secret(&id, &name, secret);
+        }
+        if let Err(e) = self.save() {
+            self.warn(format!("The site list could not be saved: {e}"));
+        }
+    }
+
     pub fn is_session_only(&self, id: &str) -> bool {
         self.state.lock().unwrap().session_only.contains(id)
     }
@@ -347,15 +418,30 @@ impl SiteStore {
         {
             let mut st = self.state.lock().unwrap();
             st.cache.insert(id.to_string(), secret);
+            st.pending_deletes.remove(id);
             if failed {
                 st.session_only.insert(id.to_string());
             } else {
                 st.session_only.remove(id);
             }
         }
-        if let Err(e) = result {
+        if let Err(e) = result
+            && !self.offer_password_file(&e)
+        {
             self.note_store_error(name, "save", &e);
         }
+    }
+
+    fn offer_password_file(&self, e: &Error) -> bool {
+        if !matches!(e, Error::Unsupported(_)) || !self.secrets.password_file().is_some_and(|f| !f.exists()) {
+            return false;
+        }
+        let mut st = self.state.lock().unwrap();
+        if !st.setup_offered {
+            st.setup_offered = true;
+            st.setup_requested = true;
+        }
+        true
     }
 
     fn forget_secret(&self, id: &str) {
@@ -365,31 +451,33 @@ impl SiteStore {
             st.session_only.remove(id);
         }
         if let Err(e) = self.secrets.delete(id) {
+            if matches!(e, Error::Unsupported(_)) {
+                self.state.lock().unwrap().pending_deletes.insert(id.to_string());
+            }
             self.note_store_error(id, "delete", &e);
         }
     }
 
     fn note_store_error(&self, name: &str, action: &str, e: &Error) {
+        let file = self.secrets.password_file();
+        let locked = file.is_some_and(|f| f.exists() && !f.is_unlocked());
+        let place = if file.is_some() { "password file" } else { "system keychain" };
         let mut st = self.state.lock().unwrap();
-        if let Error::Unsupported(reason) = e {
+        if let Error::Unsupported(_) = e {
             if !st.unavailable_warned {
                 st.unavailable_warned = true;
-                st.warnings.push(format!(
-                    "The system keychain is not available ({reason}). Passwords are kept in memory for this session only and Wherry will ask for them next time."
-                ));
+                st.warnings.push(if locked { LOCKED_PASSWORDS } else { NO_KEYCHAIN }.to_string());
             }
             return;
         }
         let msg = match action {
             "save" => format!(
-                "The password for \"{name}\" could not be saved in the system keychain ({e}). It is kept in memory for this session only and Wherry will ask for it next time."
+                "The password for \"{name}\" could not be saved in the {place} ({e}). It is kept in memory for this session only and Wherry will ask for it next time."
             ),
             "read" => {
-                format!(
-                    "The password for \"{name}\" could not be read from the system keychain ({e}); Wherry will ask for it."
-                )
+                format!("The password for \"{name}\" could not be read from the {place} ({e}); Wherry will ask for it.")
             }
-            _ => format!("A stored password could not be deleted from the system keychain ({e})."),
+            _ => format!("A stored password could not be deleted from the {place} ({e})."),
         };
         st.warnings.push(msg);
     }

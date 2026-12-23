@@ -25,9 +25,19 @@ pub enum Dialog {
     Settings(Box<Settings>),
     About,
     Import { path: String, report: Option<String> },
+    SavePasswords { password: String, repeat: String, error: Option<String>, focused: bool },
+    UnlockPasswords { password: String, error: Option<String>, focused: bool },
 }
 
 impl Dialog {
+    pub fn save_passwords() -> Dialog {
+        Dialog::SavePasswords { password: String::new(), repeat: String::new(), error: None, focused: false }
+    }
+
+    pub fn unlock_passwords() -> Dialog {
+        Dialog::UnlockPasswords { password: String::new(), error: None, focused: false }
+    }
+
     pub fn chmod(paths: Vec<String>, names: Vec<String>, mode: u32) -> Dialog {
         Dialog::Chmod { paths, names, mode, octal: fmt::mode_octal(mode) }
     }
@@ -125,6 +135,16 @@ fn buttons(ui: &mut egui::Ui, ok: &str, cancel: Option<&str>) -> Outcome {
         },
     );
     out
+}
+
+fn password_field(ui: &mut egui::Ui, id: &str, value: &mut String) -> egui::Response {
+    ui.add(TextEdit::singleline(value).password(true).desired_width(f32::INFINITY).id(Id::unique(id)))
+}
+
+fn error_line(ui: &mut egui::Ui, error: &Option<String>) {
+    if let Some(e) = error {
+        ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
+    }
 }
 
 fn field(ui: &mut egui::Ui, label: &str, value: &str) {
@@ -654,6 +674,44 @@ impl WherryApp {
                 }
                 outcome = buttons(ui, "Import", Some("Close"));
             }
+            Dialog::SavePasswords { password, repeat, error, focused } => {
+                ui.set_width(460.0);
+                ui.heading("Save passwords");
+                ui.add_space(4.0);
+                ui.label("No system keychain (GNOME Keyring or KWallet) was found. Wherry can keep your saved passwords in an encrypted file, locked with a master password.");
+                ui.add_space(6.0);
+                ui.label("Master password:");
+                let first = password_field(ui, "master_password", password);
+                ui.label("Repeat master password:");
+                let second = password_field(ui, "master_password_repeat", repeat);
+                if !*focused {
+                    first.request_focus();
+                    *focused = true;
+                }
+                error_line(ui, error);
+                let submitted = (first.lost_focus() || second.lost_focus()) && enter(ctx);
+                outcome = buttons(ui, "Use master password", Some("Only for this session"));
+                if submitted {
+                    outcome = Outcome::Ok;
+                }
+            }
+            Dialog::UnlockPasswords { password, error, focused } => {
+                ui.set_width(420.0);
+                ui.heading("Unlock saved passwords");
+                ui.add_space(4.0);
+                ui.label("Master password:");
+                let r = password_field(ui, "unlock_password", password);
+                if !*focused {
+                    r.request_focus();
+                    *focused = true;
+                }
+                error_line(ui, error);
+                let submitted = r.lost_focus() && enter(ctx);
+                outcome = buttons(ui, "Unlock", Some("Skip"));
+                if submitted {
+                    outcome = Outcome::Ok;
+                }
+            }
         });
         if matches!(outcome, Outcome::None) && (modal.backdrop_response.clicked() || esc(ctx)) {
             outcome = Outcome::Close;
@@ -670,8 +728,11 @@ impl WherryApp {
     }
 
     fn dialog_closed(&mut self, d: Dialog) {
-        if let Dialog::SyncMissing { .. } = d {
-            self.sync_missing_declined();
+        match d {
+            Dialog::SyncMissing { .. } => self.sync_missing_declined(),
+            Dialog::SavePasswords { .. } => self.store.decline_password_file(),
+            Dialog::UnlockPasswords { .. } => self.connect_deferred(),
+            _ => {}
         }
     }
 
@@ -749,6 +810,35 @@ impl WherryApp {
                 self.remote_op(BrowseOp::Chmod { paths, mode });
             }
             Dialog::Settings(s) => self.apply_settings(*s),
+            Dialog::SavePasswords { password, repeat, .. } => {
+                let problem = if password.is_empty() {
+                    Some("Enter a master password.".to_string())
+                } else if password != repeat {
+                    Some("The passwords do not match.".to_string())
+                } else {
+                    self.store.create_password_file(&password).err().map(|e| format!("{e}."))
+                };
+                match problem {
+                    Some(p) => self.dialogs.push_front(Dialog::SavePasswords {
+                        password,
+                        repeat,
+                        error: Some(p),
+                        focused: false,
+                    }),
+                    None => self.log.status("app", "Saved passwords are kept in an encrypted file"),
+                }
+            }
+            Dialog::UnlockPasswords { password, .. } => match self.store.unlock_password_file(&password) {
+                Ok(()) => {
+                    self.log.status("app", "Saved passwords unlocked");
+                    self.connect_deferred();
+                }
+                Err(e) => self.dialogs.push_front(Dialog::UnlockPasswords {
+                    password: String::new(),
+                    error: Some(format!("{e}.")),
+                    focused: false,
+                }),
+            },
             Dialog::Import { path, .. } => {
                 let p = PathBuf::from(path.trim());
                 let report = if path.trim().is_empty() {
