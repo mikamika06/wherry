@@ -173,7 +173,12 @@ impl WherryApp {
                             ui.close();
                         }
                         ui.separator();
-                        ui.menu_button("Filename filters", |ui| self.filters_menu(ui));
+                        egui::containers::menu::SubMenuButton::new("Filename filters")
+                            .config(
+                                egui::containers::menu::MenuConfig::new()
+                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                            )
+                            .ui(ui, |ui| self.filters_menu(ui));
                         if ui
                             .add(
                                 egui::Button::selectable(self.comparing, "Directory comparison")
