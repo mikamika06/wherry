@@ -1,0 +1,61 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/race.gif"
+      - "docs/main-window.png"
+      - "crates/wherry/tests/fixtures/filezilla/sitemanager-full.xml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/configure-pages@v6.0.0
+      - name: Build the site
+        run: python3 site/build.py --out _site
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
+
+  indexnow:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Tell IndexNow which pages changed
+        env:
+          SITE: https://mikamika06.github.io/wherry/
+          KEY: b9c57c4483a3e0e14773b360f1001bef
+        run: |
+          curl -fsS "${SITE}${KEY}.txt" | grep -qx "$KEY"
+          urls=$(curl -fsS "${SITE}sitemap.xml" | grep -o '<loc>[^<]*' | cut -c6-)
+          printf '%s\n' "$urls" | python3 -c 'import json,sys,os; u=[l.strip() for l in sys.stdin if l.strip()]; print(json.dumps({"host":"mikamika06.github.io","key":os.environ["KEY"],"keyLocation":os.environ["SITE"]+os.environ["KEY"]+".txt","urlList":u}))' > body.json
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json; charset=utf-8' --data-binary @body.json)
+          echo "IndexNow answered $code"
+          case "$code" in 200|202) ;; *) echo "::warning::IndexNow returned $code" ;; esac
