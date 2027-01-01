@@ -146,7 +146,7 @@ def head(p):
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{E(p['og_title'])}"><meta name="twitter:description" content="{E(p['og_desc'])}"><meta name="twitter:image" content="{SITE}og.png"><meta name="twitter:image:alt" content="{E(OG_ALT)}">
 <link rel="icon" href="{BASE}favicon.svg" type="image/svg+xml"><link rel="icon" href="{BASE}favicon-48.png" sizes="48x48" type="image/png">
 <link rel="preload" href="{BASE}archivo.woff2" as="font" type="font/woff2" crossorigin>
-<style>{CSS}</style><script>document.documentElement.className='js'</script>{lds}</head>"""
+<style>{CSS}</style><script>document.documentElement.className='js'</script>{lds}<script data-goatcounter="https://mikamika06.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script></head>"""
 
 
 def page(p, body, extra=""):
